@@ -1,6 +1,6 @@
 {
   "name": "rd-plan",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "description": "Eine Offline-App zur Planung der Rettungswagenschichten.",
   "main": "dist/main/main.js",
   "scripts": {

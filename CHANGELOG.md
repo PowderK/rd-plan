@@ -1,3 +1,18 @@
+## Build 1562 - 2026-11-28
+
+- automated build
+
+## Version 1.6.5 - 2026-11-28
+
+- **Jahresübertrag von Schichtguthaben und -rückständen (Kein Nullen zum Jahresende)**:
+  - Neues Feature pro Abteilung konfigurierbar: Schichtsalden (Guthaben sowie noch zu fahrende Schichten / Defizit) werden am Jahresende nicht mehr genullt, sondern ins Folgejahr übertragen.
+  - Das persönliche Soll-Ist-Konto, die Rest-Spalte im Kontrollkasten sowie die Kandidatenbewertung bei der Nachrückersuche („Wer ist dran?“) berücksichtigen den Übertrag nahtlos.
+  - Manuelle Korrektur- und Ansichtsmöglichkeit des Jahresübertrags direkt in den Mitarbeiterstammdaten (`Mitarbeiter bearbeiten`).
+- **Erweiterung Alte RTW-Schichten (Dynamische Anrechnung & Tag/Nacht-Trennung)**:
+  - Bei aktivem Jahresübertrag können alte RTW-Schichten aus Altsystemen getrennt nach ☀️ Tag- und 🌙 Nachtschichten erfasst werden.
+  - Dynamische Soll-Anrechnung: Sobald ein Mitarbeiter sein regulär berechnetes Jahres-Soll erreicht hat, wird jede weitere gefahrene Schicht chronologisch auf das Jahres-Soll addiert, bis alle offenen Altschichten (nach Tag bzw. Nacht) getilgt sind.
+  - Detaillierte Transparenz im Kontrollkasten: Anzeige und Tooltip der verbleibenden alten Schichten aufgeschlüsselt nach Tag und Nacht sowie Ausweisung des effektiven Jahres-Solls (`Basis-Soll + Tilgung`).
+
 ## Build 1561 - 2026-11-19
 
 - automated build

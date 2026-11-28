@@ -211,6 +211,10 @@ export interface DatabaseAdapter {
   getDayRestrictionsForMonth(year: number, month: number): Promise<any[]>;
   getDayRestrictionsForDate(date: string): Promise<any[]>;
 
+  // Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
+  getYearCarryovers(year: number): Promise<any[]>;
+  setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string): Promise<void>;
+
   // Guests
   getGuestsForDate(date: string): Promise<any[]>;
   getAllGuests(): Promise<any[]>;
@@ -1206,6 +1210,17 @@ class SQLiteAdapter implements DatabaseAdapter {
     return getDayRestrictionsForDate(this.db, date);
   }
 
+  // Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
+  async getYearCarryovers(year: number) {
+    const { getYearCarryovers } = await import('./database');
+    return getYearCarryovers(this.db, year);
+  }
+
+  async setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string) {
+    const { setYearCarryover } = await import('./database');
+    return setYearCarryover(this.db, personId, year, carryoverShifts, carryoverTag, carryoverNacht, note);
+  }
+
   // Guests
   async getGuestsForDate(date: string) {
     const { getGuestsForDate } = await import('./database');
@@ -1751,6 +1766,18 @@ export class DatabaseManager {
       console.log('[DatabaseManager] Adding old_rtw_shifts to personnel');
       await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts INTEGER DEFAULT 0");
       await db.exec("UPDATE personnel SET old_rtw_shifts = 0 WHERE old_rtw_shifts IS NULL");
+    }
+
+    // Migration: add 'old_rtw_shifts_tag' & 'old_rtw_shifts_nacht' if missing
+    if (!personnelCols.some((c: any) => c.name === 'old_rtw_shifts_tag')) {
+      console.log('[DatabaseManager] Adding old_rtw_shifts_tag to personnel');
+      await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts_tag INTEGER DEFAULT 0");
+      await db.exec("UPDATE personnel SET old_rtw_shifts_tag = 0 WHERE old_rtw_shifts_tag IS NULL");
+    }
+    if (!personnelCols.some((c: any) => c.name === 'old_rtw_shifts_nacht')) {
+      console.log('[DatabaseManager] Adding old_rtw_shifts_nacht to personnel');
+      await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts_nacht INTEGER DEFAULT 0");
+      await db.exec("UPDATE personnel SET old_rtw_shifts_nacht = 0 WHERE old_rtw_shifts_nacht IS NULL");
     }
 
     // Migration: add 'birthDate' to personnel if missing
@@ -2636,6 +2663,22 @@ export class DatabaseManager {
         );
         CREATE INDEX IF NOT EXISTS idx_roster_day_restrictions_date ON roster_day_restrictions(date);
         CREATE INDEX IF NOT EXISTS idx_roster_day_restrictions_person ON roster_day_restrictions(person_id);
+
+        CREATE TABLE IF NOT EXISTS year_carryovers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            person_id INTEGER NOT NULL,
+            year INTEGER NOT NULL,
+            carryover_shifts INTEGER DEFAULT 0,
+            carryover_tag INTEGER DEFAULT 0,
+            carryover_nacht INTEGER DEFAULT 0,
+            note TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT,
+            FOREIGN KEY(person_id) REFERENCES personnel(id) ON DELETE CASCADE,
+            UNIQUE(person_id, year)
+        );
+        CREATE INDEX IF NOT EXISTS idx_year_carryovers_year ON year_carryovers(year);
+        CREATE INDEX IF NOT EXISTS idx_year_carryovers_person ON year_carryovers(person_id);
 
         CREATE TABLE IF NOT EXISTS audit_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
