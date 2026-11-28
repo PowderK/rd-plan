@@ -5,6 +5,7 @@ import SettingsImportExport from './SettingsImportExport';
 import { BUILD_INFO } from '../buildInfo';
 import appVersionInfo from '../../version.json';
 import { AuditLogViewer } from './AuditLogViewer';
+import { YearCarryoverModal } from './YearCarryoverModal';
 import './SettingsMenuTables.css';
 import styles from './PersonnelOverview.module.css';
 import {
@@ -166,6 +167,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   const [yearImportAzubisWithoutPeriod, setYearImportAzubisWithoutPeriod] = useState<Array<{ azubiId: number; azubiName: string; importDateRange: { start: string; end: string } }>>([]);
   // Feature toggles
   const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
+  const [showYearCarryoverModal, setShowYearCarryoverModal] = useState(false);
   const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
   const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
   const [featureShiftTransfers, setFeatureShiftTransfers] = useState(false);
@@ -2189,6 +2191,38 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                 </label>
               </div>
 
+              {featureYearCarryover && (
+                <div style={{ marginLeft: 36, padding: '10px 14px', background: '#f0fdf4', borderRadius: 6, border: '1px solid #bbf7d0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontWeight: 600, color: '#166534', fontSize: '0.9em' }}>
+                    1-Klick-Jahresübertrag ({selectedDepartment})
+                  </div>
+                  <div style={{ fontSize: '0.85em', color: '#15803d' }}>
+                    Überträgt die finalen Jahressalden (Guthaben & noch zu fahrende Schichten) aller Mitarbeiter der Abteilung aus dem Vorjahr ({year - 1}) in das Planungsjahr {year}.
+                  </div>
+                  <div style={{ marginTop: 4 }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowYearCarryoverModal(true)}
+                      style={{
+                        padding: '6px 12px',
+                        background: '#16a34a',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: 4,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        fontSize: '0.85em',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      🔄 Jahresübertrag aus Vorjahr ({year - 1}) übernehmen
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
                 <input
                   type="checkbox"
@@ -3663,6 +3697,15 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
             onCancel={handleYearImportAzubiPeriodCancel}
           />
         )}
+
+        {/* 1-Klick Jahresübertrag Modal */}
+        <YearCarryoverModal
+          isOpen={showYearCarryoverModal}
+          onClose={() => setShowYearCarryoverModal(false)}
+          prevYear={year - 1}
+          targetYear={year}
+          departmentName={selectedDepartment}
+        />
     </div>
   );
 };
