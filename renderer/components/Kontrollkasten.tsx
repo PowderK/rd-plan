@@ -36,6 +36,9 @@ interface KontrollkastenItem {
   oldRtwShifts?: number;
   oldRtwProgress?: any;
   carryover?: number;
+  carryoverTag?: number;
+  carryoverNacht?: number;
+  carryoverWeekend?: number;
   effectiveYearSoll?: number;
   baseYearSoll?: number;
   hasTransfer?: boolean;
@@ -268,7 +271,11 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                 {showWeekendShifts && (
                   <span 
                     className={styles.sidebarVal} 
-                    title={`${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en)`}
+                    title={
+                      it.carryoverWeekend
+                        ? `${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en) (davon ${it.carryoverWeekend} Übertrag aus Vorjahr)`
+                        : `${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en)`
+                    }
                     style={{ textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, color: weekendColor, fontWeight: weekendColor ? 600 : undefined, cursor: 'help' }}
                   >
                     {typeof it.weekend === 'number' ? it.weekend : '–'}
@@ -339,7 +346,9 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                         : diff < 0 
                           ? `${Math.abs(diff)} mehr Nacht-Schicht(en)` 
                           : 'ausgeglichen';
-                      const tnTooltip = `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag / ${nachtCount} Nacht (${tnDiffText})`;
+                      const tnTooltip = (it.carryoverTag || it.carryoverNacht)
+                        ? `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag (${it.carryoverTag! > 0 ? `+${it.carryoverTag}` : it.carryoverTag || 0} Übertrag) / ${nachtCount} Nacht (${it.carryoverNacht! > 0 ? `+${it.carryoverNacht}` : it.carryoverNacht || 0} Übertrag) (${tnDiffText})`
+                        : `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag / ${nachtCount} Nacht (${tnDiffText})`;
 
                       return (
                         <div

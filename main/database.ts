@@ -1018,6 +1018,7 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
             carryover_shifts INTEGER DEFAULT 0,
             carryover_tag INTEGER DEFAULT 0,
             carryover_nacht INTEGER DEFAULT 0,
+            carryover_weekend INTEGER DEFAULT 0,
             note TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT,
@@ -1027,6 +1028,11 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
     `);
     await db.exec(`CREATE INDEX IF NOT EXISTS idx_year_carryovers_year ON year_carryovers(year)`);
     await db.exec(`CREATE INDEX IF NOT EXISTS idx_year_carryovers_person ON year_carryovers(person_id)`);
+
+    const yearCarryoverCols = await db.all("PRAGMA table_info('year_carryovers')");
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_weekend')) {
+        await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_weekend INTEGER DEFAULT 0");
+    }
 
     await db.exec(`
         CREATE TABLE IF NOT EXISTS guests (
@@ -3805,18 +3811,20 @@ export const setYearCarryover = async (
     carryoverShifts: number,
     carryoverTag: number = 0,
     carryoverNacht: number = 0,
-    note: string = ''
+    note: string = '',
+    carryoverWeekend: number = 0
 ): Promise<void> => {
     await db.run(
-        `INSERT INTO year_carryovers (person_id, year, carryover_shifts, carryover_tag, carryover_nacht, note, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        `INSERT INTO year_carryovers (person_id, year, carryover_shifts, carryover_tag, carryover_nacht, carryover_weekend, note, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
          ON CONFLICT(person_id, year) DO UPDATE SET
             carryover_shifts = excluded.carryover_shifts,
             carryover_tag = excluded.carryover_tag,
             carryover_nacht = excluded.carryover_nacht,
+            carryover_weekend = excluded.carryover_weekend,
             note = excluded.note,
             updated_at = CURRENT_TIMESTAMP`,
-        [personId, year, carryoverShifts, carryoverTag, carryoverNacht, note]
+        [personId, year, carryoverShifts, carryoverTag, carryoverNacht, carryoverWeekend, note]
     );
 };
 

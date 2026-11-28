@@ -2894,14 +2894,14 @@ ipcMain.handle('year-carryover-get', async (_event, year: number) => {
     return await adapter.getYearCarryovers(year);
 });
 
-ipcMain.handle('year-carryover-set', async (_event, personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string) => {
+ipcMain.handle('year-carryover-set', async (_event, personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number) => {
     const auth = getAuthService();
     const canWrite = auth.checkPermission('personal', 'write') || auth.checkPermission('dienstplan', 'write');
     if (!canWrite) {
         throw new Error('PERMISSION_DENIED: Keine Berechtigung zum Ändern von Jahresüberträgen');
     }
     const adapter = await ensureDatabaseAdapter();
-    await adapter.setYearCarryover(personId, year, Number(carryoverShifts) || 0, Number(carryoverTag) || 0, Number(carryoverNacht) || 0, note || '');
+    await adapter.setYearCarryover(personId, year, Number(carryoverShifts) || 0, Number(carryoverTag) || 0, Number(carryoverNacht) || 0, note || '', Number(carryoverWeekend) || 0);
     BrowserWindow.getAllWindows().forEach(win => {
         try {
             win.webContents.send('year-carryovers-updated', { personId, year });
