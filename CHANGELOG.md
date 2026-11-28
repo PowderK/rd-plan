@@ -1,3 +1,7 @@
+## Build 1563 - 2026-11-28
+
+- automated build
+
 ## Build 1562 - 2026-11-28
 
 - automated build
@@ -6,6 +10,7 @@
 
 - **Jahresübertrag von Schichtguthaben und -rückständen (Kein Nullen zum Jahresende)**:
   - Neues Feature pro Abteilung konfigurierbar: Schichtsalden (Guthaben sowie noch zu fahrende Schichten / Defizit) werden am Jahresende nicht mehr genullt, sondern ins Folgejahr übertragen.
+  - **1-Klick-Jahresübernahme aus dem Vorjahr**: Sowohl im Menü *Features* als auch direkt in der Menüleiste der Monats-Einteilung (`🔄 Übertrag aus Vorjahr`) können die Vorjahres-Salden aller Kollegen mit einem Klick berechnet und nach einer übersichtlichen Vorschau verbindlich ins neue Jahr übernommen werden.
   - Das persönliche Soll-Ist-Konto, die Rest-Spalte im Kontrollkasten sowie die Kandidatenbewertung bei der Nachrückersuche („Wer ist dran?“) berücksichtigen den Übertrag nahtlos.
   - Manuelle Korrektur- und Ansichtsmöglichkeit des Jahresübertrags direkt in den Mitarbeiterstammdaten (`Mitarbeiter bearbeiten`).
 - **Erweiterung Alte RTW-Schichten (Dynamische Anrechnung & Tag/Nacht-Trennung)**:

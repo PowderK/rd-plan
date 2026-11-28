@@ -12,6 +12,7 @@ import { ItwAutoAssignDialog } from './ItwAutoAssignDialog';
 import { buildItwMonthAutoAssignments, ItwDayAutoPlan } from '../utils/itwAutoAssign';
 import { WhoIsNextModal } from './WhoIsNextModal';
 import { findReplacementsForSlot, ReplacementFinderResult } from '../utils/replacementFinder';
+import { YearCarryoverModal } from './YearCarryoverModal';
 
 export function isGuestActiveOnDate(g: any, dateStr: string): boolean {
     if (g.date === dateStr) return true;
@@ -150,6 +151,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
     const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
     const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
+    const [showYearCarryoverModal, setShowYearCarryoverModal] = useState(false);
     const [yearCarryovers, setYearCarryovers] = useState<Record<number, number>>({});
     // Schichtübernahmen
     const [shiftTransfers, setShiftTransfers] = useState<any[]>([]);
@@ -2784,6 +2786,43 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                 Wer ist dran?
                             </button>
                         )}
+
+                        {featureYearCarryover && (
+                            <button
+                                type="button"
+                                onClick={() => setShowYearCarryoverModal(true)}
+                                disabled={!canWrite || isBusy}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '8px 12px',
+                                    background: 'transparent',
+                                    border: 'none',
+                                    borderBottom: '3px solid transparent',
+                                    fontSize: '14px',
+                                    fontWeight: 500,
+                                    color: (canWrite && !isBusy) ? '#15803d' : '#9ca3af',
+                                    cursor: (canWrite && !isBusy) ? 'pointer' : 'not-allowed',
+                                    transition: 'all 0.2s ease'
+                                }}
+                                onMouseEnter={(e) => {
+                                    if (!canWrite || isBusy) return;
+                                    e.currentTarget.style.color = '#166534';
+                                    e.currentTarget.style.borderBottomColor = '#16a34a';
+                                    e.currentTarget.style.background = '#f0fdf4';
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.currentTarget.style.color = (canWrite && !isBusy) ? '#15803d' : '#9ca3af';
+                                    e.currentTarget.style.borderBottomColor = 'transparent';
+                                    e.currentTarget.style.background = 'transparent';
+                                }}
+                                title={`Jahresübertrag aus Vorjahr (${year - 1}) für ${departmentName || 'Abteilung'} berechnen & übernehmen`}
+                            >
+                                <span style={{ fontSize: 16 }}>🔄</span>
+                                Übertrag aus {year - 1}
+                            </button>
+                        )}
                         
                         <div style={{ width: '1px', height: '24px', background: 'var(--line)', margin: '0 4px' }} />
                         
@@ -4880,6 +4919,18 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         setWhoIsNextResult(null);
                         setWhoIsNextDayOfYear(null);
                         setWhoIsNextCurrentName(undefined);
+                    }}
+                />
+            )}
+            {showYearCarryoverModal && (
+                <YearCarryoverModal
+                    isOpen={showYearCarryoverModal}
+                    onClose={() => setShowYearCarryoverModal(false)}
+                    prevYear={year - 1}
+                    targetYear={year}
+                    departmentName={departmentName || '1. Abteilung'}
+                    onApplied={() => {
+                        onRosterChanged?.();
                     }}
                 />
             )}
