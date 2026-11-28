@@ -263,6 +263,11 @@ contextBridge.exposeInMainWorld('api', {
     getDayRestrictionsForDate: (date: string) => ipcRenderer.invoke('roster-restriction-get-date', date),
     onRosterRestrictionsUpdated: (callback: (data: any) => void) => ipcRenderer.on('roster-restrictions-updated', (_event, data) => callback(data)),
     offRosterRestrictionsUpdated: (callback: (data: any) => void) => ipcRenderer.removeListener('roster-restrictions-updated', (_event, data) => callback(data)),
+    // Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
+    getYearCarryovers: (year: number) => ipcRenderer.invoke('year-carryover-get', year),
+    setYearCarryover: (personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string) => ipcRenderer.invoke('year-carryover-set', personId, year, carryoverShifts, carryoverTag, carryoverNacht, note),
+    onYearCarryoversUpdated: (callback: (data: any) => void) => ipcRenderer.on('year-carryovers-updated', (_event, data) => callback(data)),
+    offYearCarryoversUpdated: (callback: (data: any) => void) => ipcRenderer.removeListener('year-carryovers-updated', (_event, data) => callback(data)),
     openItwWindow: () => ipcRenderer.send('open-itw-window'),
     openVehiclesWindow: () => ipcRenderer.send('open-vehicles-window'),
     openValuesWindow: () => ipcRenderer.send('open-values-window'),

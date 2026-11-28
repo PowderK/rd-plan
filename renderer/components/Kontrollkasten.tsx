@@ -34,6 +34,10 @@ interface KontrollkastenItem {
   teilzeit?: number;
   presenceRemainingByPerson?: number;
   oldRtwShifts?: number;
+  oldRtwProgress?: any;
+  carryover?: number;
+  effectiveYearSoll?: number;
+  baseYearSoll?: number;
   hasTransfer?: boolean;
   isItwExternal?: boolean;
 }
@@ -275,8 +279,23 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                 {showOldRtwShifts && (
                   <span 
                     className={styles.sidebarVal} 
-                    title={`${it.name}: ${it.oldRtwShifts || 0} alte RTW-Schichten`}
-                    style={{ textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, color: '#666', cursor: 'help' }}
+                    title={
+                      it.oldRtwProgress
+                        ? `${it.name}: Alte RTW-Schichten aus Altsystem: ${it.oldRtwProgress.initialTotal} (${it.oldRtwProgress.initialTag} Tag, ${it.oldRtwProgress.initialNacht} Nacht)\n` +
+                          `Bereits abgeleistet: ${it.oldRtwProgress.completedTotal} (${it.oldRtwProgress.completedTag} Tag, ${it.oldRtwProgress.completedNacht} Nacht)\n` +
+                          `Noch offen: ${it.oldRtwProgress.remainingTotal} (${it.oldRtwProgress.remainingTag} Tag, ${it.oldRtwProgress.remainingNacht} Nacht)\n` +
+                          `Auf Jahressoll addiert: +${it.oldRtwProgress.addedToSoll} Schichten`
+                        : `${it.name}: ${it.oldRtwShifts || 0} alte RTW-Schichten`
+                    }
+                    style={{
+                      textAlign: 'center',
+                      fontSize: 11,
+                      borderRight: '1px solid var(--line)',
+                      paddingRight: 4,
+                      color: it.oldRtwProgress && it.oldRtwProgress.remainingTotal === 0 && it.oldRtwProgress.initialTotal > 0 ? '#16a34a' : '#666',
+                      fontWeight: it.oldRtwProgress && it.oldRtwProgress.remainingTotal === 0 && it.oldRtwProgress.initialTotal > 0 ? 700 : undefined,
+                      cursor: 'help'
+                    }}
                   >
                     {it.oldRtwShifts || 0}
                   </span>
@@ -287,9 +306,10 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                   <span 
                     className={styles.sidebarVal} 
                     title={
-                      typeof it.rest === 'number' && it.rest < 0
-                        ? `${it.name} Jahressaldo (Gesamt): ${it.rest} Schichten (noch ${Math.abs(it.rest)} Schichten bis zum Jahresziel)`
-                        : `${it.name} Jahressaldo (Gesamt): +${it.rest || 0} Schichten (Jahresziel erreicht/übererfüllt)`
+                      typeof it.rest === 'number'
+                        ? `${it.name} Jahressaldo (Gesamt): ${it.rest > 0 ? `+${it.rest}` : it.rest} Schichten\n` +
+                          `(Geleistet: ${it.total || 0} | Jahressoll: ${it.baseYearSoll ?? '–'}${it.oldRtwProgress && it.oldRtwProgress.addedToSoll > 0 ? ` + ${it.oldRtwProgress.addedToSoll} Altschichten = ${it.effectiveYearSoll}` : ''}${it.carryover ? ` | Übertrag Vorjahr: ${it.carryover > 0 ? `+${it.carryover}` : it.carryover}` : ''})`
+                        : `${it.name} Jahressaldo: –`
                     }
                     style={{ ...restStyle, textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, cursor: 'help' }}
                   >

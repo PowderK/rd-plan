@@ -251,7 +251,10 @@ const AddPerson: React.FC = () => {
   const [personnelNumber, setPersonnelNumber] = useState('');
   const [roleId, setRoleId] = useState<number | ''>('');
   const [oldRtwShifts, setOldRtwShifts] = useState<number>(0);
+  const [oldRtwShiftsTag, setOldRtwShiftsTag] = useState<number>(0);
+  const [oldRtwShiftsNacht, setOldRtwShiftsNacht] = useState<number>(0);
   const [showOldRtwShiftsFeature, setShowOldRtwShiftsFeature] = useState(false);
+  const [showOldRtwCalcFeature, setShowOldRtwCalcFeature] = useState(false);
   const [roles, setRoles] = useState<Array<{ id: number; name: string }>>([]);
   const [qualifications, setQualifications] = useState<QualificationPeriod[]>([]);
   const [departmentPeriods, setDepartmentPeriods] = useState<DepartmentPeriod[]>([]);
@@ -299,6 +302,8 @@ const AddPerson: React.FC = () => {
       try {
         const feat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${department}`);
         setShowOldRtwShiftsFeature(feat === 'true' || feat === true);
+        const calcFeat = await (window as any).api.getSetting(`feature_old_rtw_calc_${department}`);
+        setShowOldRtwCalcFeature(calcFeat === 'true' || calcFeat === true);
       } catch (error) {
         console.warn('Failed to load feature_old_rtw_shifts setting:', error);
       }
@@ -360,7 +365,9 @@ const AddPerson: React.FC = () => {
         department: departmentPeriods.length > 0 ? departmentPeriods[0].department : '1. Abteilung',
         personnelNumber: personnelNumber.trim(),
         roleId,
-        oldRtwShifts,
+        oldRtwShifts: showOldRtwCalcFeature ? (oldRtwShiftsTag + oldRtwShiftsNacht) : oldRtwShifts,
+        oldRtwShiftsTag,
+        oldRtwShiftsNacht,
         fahrzeugfuehrer: false,
         fahrzeugfuehrerHLFB: false,
         nef: false,
@@ -498,27 +505,61 @@ const AddPerson: React.FC = () => {
 
       {showOldRtwShiftsFeature && (
         <div style={{ marginBottom: '24px', padding: '12px', border: '1px solid #dee2e6', borderRadius: '4px', background: '#f8f9fa' }}>
-          <label style={{ display: 'block', marginBottom: '6px', fontWeight: 500 }}>
+          <label style={{ display: 'block', marginBottom: '6px', fontWeight: 600 }}>
             Alte RTW-Schichten (aus Altsystem)
           </label>
-          <input
-            type="number"
-            value={oldRtwShifts === 0 ? '' : oldRtwShifts}
-            onChange={e => setOldRtwShifts(e.target.value === '' ? 0 : Number(e.target.value))}
-            min="0"
-            placeholder="0"
-            style={{
-              width: '100%',
-              padding: '10px',
-              border: '1px solid #ddd',
-              borderRadius: '4px',
-              fontSize: '14px',
-              boxSizing: 'border-box'
-            }}
-          />
-          <div style={{ fontSize: '0.85em', color: '#666', marginTop: '4px' }}>
-            Dieser Wert wird im Dienstplan angezeigt, aber <strong>nicht</strong> zur aktuellen Ist-Berechnung addiert.
-          </div>
+          {showOldRtwCalcFeature ? (
+            <div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
+                <div>
+                  <label style={{ fontSize: '13px', display: 'block', marginBottom: 4 }}>☀️ Noch zu fahrende Tagschichten:</label>
+                  <input
+                    type="number"
+                    value={oldRtwShiftsTag === 0 ? '' : oldRtwShiftsTag}
+                    onChange={e => setOldRtwShiftsTag(e.target.value === '' ? 0 : Number(e.target.value))}
+                    min="0"
+                    placeholder="0"
+                    style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '13px', display: 'block', marginBottom: 4 }}>🌙 Noch zu fahrende Nachtschichten:</label>
+                  <input
+                    type="number"
+                    value={oldRtwShiftsNacht === 0 ? '' : oldRtwShiftsNacht}
+                    onChange={e => setOldRtwShiftsNacht(e.target.value === '' ? 0 : Number(e.target.value))}
+                    min="0"
+                    placeholder="0"
+                    style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+              <div style={{ fontSize: '0.85em', color: '#475569', marginTop: 4 }}>
+                Gesamt: <strong>{oldRtwShiftsTag + oldRtwShiftsNacht}</strong> Schichten. Sobald das berechnete Jahressoll im laufenden Jahr erfüllt ist, werden diese noch zu fahrenden Schichten sukzessive auf das Soll addiert, bis alle Altschichten abgeleistet wurden.
+              </div>
+            </div>
+          ) : (
+            <>
+              <input
+                type="number"
+                value={oldRtwShifts === 0 ? '' : oldRtwShifts}
+                onChange={e => setOldRtwShifts(e.target.value === '' ? 0 : Number(e.target.value))}
+                min="0"
+                placeholder="0"
+                style={{
+                  width: '100%',
+                  padding: '10px',
+                  border: '1px solid #ddd',
+                  borderRadius: '4px',
+                  fontSize: '14px',
+                  boxSizing: 'border-box'
+                }}
+              />
+              <div style={{ fontSize: '0.85em', color: '#666', marginTop: '4px' }}>
+                Dieser Wert wird im Dienstplan angezeigt, aber <strong>nicht</strong> zur aktuellen Ist-Berechnung addiert.
+              </div>
+            </>
+          )}
         </div>
       )}
 

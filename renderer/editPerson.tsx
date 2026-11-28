@@ -466,7 +466,12 @@ const EditPerson: React.FC = () => {
   const [roleId, setRoleId] = useState<number | null>(null);
   const [roles, setRoles] = useState<{ id: number; name: string }[]>([]);
   const [oldRtwShifts, setOldRtwShifts] = useState<number>(0);
+  const [oldRtwShiftsTag, setOldRtwShiftsTag] = useState<number>(0);
+  const [oldRtwShiftsNacht, setOldRtwShiftsNacht] = useState<number>(0);
   const [showOldRtwShiftsFeature, setShowOldRtwShiftsFeature] = useState(false);
+  const [showOldRtwCalcFeature, setShowOldRtwCalcFeature] = useState(false);
+  const [showYearCarryoverFeature, setShowYearCarryoverFeature] = useState(false);
+  const [yearCarryoverShifts, setYearCarryoverShifts] = useState<number>(0);
   const [showShiftTransferFeature, setShowShiftTransferFeature] = useState(false);
   const [showShiftTransferManager, setShowShiftTransferManager] = useState(false);
   // Alte Qualifikations-States entfernt - jetzt über Qualifikationsperioden verwaltet
@@ -513,6 +518,8 @@ const EditPerson: React.FC = () => {
           setPersonnelNumber(person.personnelNumber || '');
           setRoleId(person.roleId || null);
           setOldRtwShifts(person.old_rtw_shifts || 0);
+          setOldRtwShiftsTag(person.old_rtw_shifts_tag || 0);
+          setOldRtwShiftsNacht(person.old_rtw_shifts_nacht || 0);
           setActive(person.active !== 0 && person.active !== false);
         } else {
           // console.error('Person not found for ID:', id);
@@ -554,8 +561,19 @@ const EditPerson: React.FC = () => {
         try {
           const oldRtwFeat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${currentDept}`);
           setShowOldRtwShiftsFeature(oldRtwFeat === 'true' || oldRtwFeat === true);
+          const oldRtwCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${currentDept}`);
+          setShowOldRtwCalcFeature(oldRtwCalc === 'true' || oldRtwCalc === true);
+          const carryFeat = await (window as any).api.getSetting(`feature_year_carryover_${currentDept}`);
+          setShowYearCarryoverFeature(carryFeat === 'true' || carryFeat === true);
+          if (carryFeat === 'true' || carryFeat === true) {
+            const carryovers = await (window as any).api.getYearCarryovers?.(new Date().getFullYear());
+            if (Array.isArray(carryovers)) {
+              const row = carryovers.find((c: any) => c.person_id === id);
+              if (row) setYearCarryoverShifts(Number(row.carryover_shifts) || 0);
+            }
+          }
         } catch (error) {
-          console.warn('Failed to load feature_old_rtw_shifts setting:', error);
+          console.warn('Failed to load feature_old_rtw_shifts / carryover setting:', error);
         }
 
         try {
@@ -598,7 +616,24 @@ const EditPerson: React.FC = () => {
 
     try {
       // Nur noch Basisdaten speichern - Qualifikationen werden separat über Perioden verwaltet
-      await (window as any).api.updatePerson({ id, name, vorname, birthDate: birthDate || null, teilzeit, department, active: true, sort, personnelNumber: personnelNumber.trim(), roleId, oldRtwShifts });
+      await (window as any).api.updatePerson({
+        id,
+        name,
+        vorname,
+        birthDate: birthDate || null,
+        teilzeit,
+        department,
+        active: true,
+        sort,
+        personnelNumber: personnelNumber.trim(),
+        roleId,
+        oldRtwShifts: showOldRtwCalcFeature ? (oldRtwShiftsTag + oldRtwShiftsNacht) : oldRtwShifts,
+        oldRtwShiftsTag,
+        oldRtwShiftsNacht
+      });
+      if (showYearCarryoverFeature && (window as any).api?.setYearCarryover) {
+        await (window as any).api.setYearCarryover(id, new Date().getFullYear(), yearCarryoverShifts);
+      }
       if (window.opener) window.opener.postMessage('personnel-updated', '*');
       window.close();
     } catch (e) {
@@ -939,17 +974,75 @@ const EditPerson: React.FC = () => {
 
       {showOldRtwShiftsFeature && (
         <div style={{ marginBottom: 16, padding: 12, border: '1px solid #dee2e6', borderRadius: 8, background: '#f8f9fa' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 280 }}>
-            <span>Alte RTW-Schichten (aus Altsystem)</span>
+          <label style={{ display: 'block', marginBottom: 6, fontWeight: 600 }}>
+            Alte RTW-Schichten (aus Altsystem)
+          </label>
+          {showOldRtwCalcFeature ? (
+            <div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
+                <div>
+                  <label style={{ fontSize: '13px', display: 'block', marginBottom: 4 }}>☀️ Noch zu fahrende Tagschichten:</label>
+                  <input
+                    type="number"
+                    value={oldRtwShiftsTag === 0 ? '' : oldRtwShiftsTag}
+                    onChange={e => setOldRtwShiftsTag(e.target.value === '' ? 0 : Number(e.target.value))}
+                    min="0"
+                    placeholder="0"
+                    style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '13px', display: 'block', marginBottom: 4 }}>🌙 Noch zu fahrende Nachtschichten:</label>
+                  <input
+                    type="number"
+                    value={oldRtwShiftsNacht === 0 ? '' : oldRtwShiftsNacht}
+                    onChange={e => setOldRtwShiftsNacht(e.target.value === '' ? 0 : Number(e.target.value))}
+                    min="0"
+                    placeholder="0"
+                    style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+              <div style={{ fontSize: '0.85em', color: '#475569', marginTop: 4 }}>
+                Gesamt: <strong>{oldRtwShiftsTag + oldRtwShiftsNacht}</strong> Schichten. Sobald das berechnete Jahressoll im laufenden Jahr erfüllt ist, werden diese noch zu fahrenden Schichten sukzessive auf das Soll addiert, bis alle Altschichten abgeleistet wurden.
+              </div>
+            </div>
+          ) : (
+            <>
+              <input
+                type="number"
+                value={oldRtwShifts === 0 ? '' : oldRtwShifts}
+                onChange={(e) => setOldRtwShifts(e.target.value === '' ? 0 : Number(e.target.value))}
+                min="0"
+                style={{ width: '100%', maxWidth: 280, padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
+              />
+              <div style={{ fontSize: '0.85em', color: '#666', marginTop: 4 }}>
+                Dieser Wert wird im Dienstplan angezeigt, aber <strong>nicht</strong> zur aktuellen Ist-Berechnung addiert.
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {showYearCarryoverFeature && (
+        <div style={{ marginBottom: 16, padding: 12, border: '1px solid #cbd5e1', borderRadius: 8, background: '#f1f5f9' }}>
+          <label style={{ display: 'block', marginBottom: 6, fontWeight: 600 }}>
+            Jahresübertrag ({new Date().getFullYear()})
+          </label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <input
               type="number"
-              value={oldRtwShifts === 0 ? '' : oldRtwShifts}
-              onChange={(e) => setOldRtwShifts(e.target.value === '' ? 0 : Number(e.target.value))}
-              min="0"
+              value={yearCarryoverShifts === 0 ? '' : yearCarryoverShifts}
+              onChange={(e) => setYearCarryoverShifts(e.target.value === '' ? 0 : Number(e.target.value))}
+              placeholder="0"
+              style={{ width: 120, padding: '8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '14px' }}
             />
-          </label>
-          <div style={{ fontSize: '0.85em', color: '#666', marginTop: 4 }}>
-            Dieser Wert wird im Dienstplan angezeigt, aber <strong>nicht</strong> zur aktuellen Ist-Berechnung addiert.
+            <span style={{ fontSize: '13px', color: '#475569' }}>
+              Schichten (Positiv = Schichtguthaben / Plusschichten; Negativ = noch zu fahrende Schichten / Rückstand)
+            </span>
+          </div>
+          <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 6 }}>
+            Bei aktivem Jahresübertrag wird dieser Wert im Dienstplan auf das Jahressaldo des laufenden Jahres angewendet.
           </div>
         </div>
       )}

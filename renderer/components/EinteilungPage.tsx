@@ -255,6 +255,8 @@ const EinteilungPage: React.FC<{ departmentName?: string }> = ({ departmentName 
             lpal: hasLpal ? 1 : 0,  // LPAL-Status
             taucher: hasTaucher ? 1 : 0, // Taucher-Status
             oldRtwShifts: person.old_rtw_shifts || 0, // Aus Altsystem
+            oldRtwShiftsTag: person.old_rtw_shifts_tag || 0,
+            oldRtwShiftsNacht: person.old_rtw_shifts_nacht || 0,
             hlfbMonthly,
             ue50Monthly,
             lpalMonthly,

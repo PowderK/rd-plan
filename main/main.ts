@@ -2888,6 +2888,28 @@ ipcMain.handle('roster-restriction-get-date', async (_event, date: string) => {
     return await adapter.getDayRestrictionsForDate(date);
 });
 
+// Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
+ipcMain.handle('year-carryover-get', async (_event, year: number) => {
+    const adapter = await ensureDatabaseAdapter();
+    return await adapter.getYearCarryovers(year);
+});
+
+ipcMain.handle('year-carryover-set', async (_event, personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string) => {
+    const auth = getAuthService();
+    const canWrite = auth.checkPermission('personal', 'write') || auth.checkPermission('dienstplan', 'write');
+    if (!canWrite) {
+        throw new Error('PERMISSION_DENIED: Keine Berechtigung zum Ändern von Jahresüberträgen');
+    }
+    const adapter = await ensureDatabaseAdapter();
+    await adapter.setYearCarryover(personId, year, Number(carryoverShifts) || 0, Number(carryoverTag) || 0, Number(carryoverNacht) || 0, note || '');
+    BrowserWindow.getAllWindows().forEach(win => {
+        try {
+            win.webContents.send('year-carryovers-updated', { personId, year });
+        } catch { }
+    });
+    return true;
+});
+
 app.on('window-all-closed', async () => {
     if (databaseAdapter) {
         await databaseAdapter.close();

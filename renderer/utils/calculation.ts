@@ -630,3 +630,122 @@ export function computeAssignedShiftsPerPerson(
     return assignedById;
 }
 
+export interface OldRtwShiftProgress {
+    initialTag: number;
+    initialNacht: number;
+    initialTotal: number;
+    completedTag: number;
+    completedNacht: number;
+    completedTotal: number;
+    remainingTag: number;
+    remainingNacht: number;
+    remainingTotal: number;
+    addedToSoll: number;
+}
+
+export function calcOldRtwShiftProgress(
+    person: {
+        id?: number;
+        old_rtw_shifts?: number;
+        oldRtwShifts?: number;
+        old_rtw_shifts_tag?: number;
+        oldRtwShiftsTag?: number;
+        old_rtw_shifts_nacht?: number;
+        oldRtwShiftsNacht?: number;
+    },
+    baseYearSoll: number,
+    chronologicalDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }>
+): OldRtwShiftProgress {
+    let initialTag = Number(person.old_rtw_shifts_tag ?? person.oldRtwShiftsTag) || 0;
+    let initialNacht = Number(person.old_rtw_shifts_nacht ?? person.oldRtwShiftsNacht) || 0;
+    const oldTot = Number(person.old_rtw_shifts ?? person.oldRtwShifts) || 0;
+
+    if (initialTag === 0 && initialNacht === 0 && oldTot > 0) {
+        initialTag = Math.ceil(oldTot / 2);
+        initialNacht = Math.floor(oldTot / 2);
+    }
+    const initialTotal = initialTag + initialNacht;
+
+    if (initialTotal <= 0) {
+        return {
+            initialTag: 0,
+            initialNacht: 0,
+            initialTotal: 0,
+            completedTag: 0,
+            completedNacht: 0,
+            completedTotal: 0,
+            remainingTag: 0,
+            remainingNacht: 0,
+            remainingTotal: 0,
+            addedToSoll: 0
+        };
+    }
+
+    const totalDriven = chronologicalDrivenShifts.length;
+    if (totalDriven <= baseYearSoll) {
+        return {
+            initialTag,
+            initialNacht,
+            initialTotal,
+            completedTag: 0,
+            completedNacht: 0,
+            completedTotal: 0,
+            remainingTag: initialTag,
+            remainingNacht: initialNacht,
+            remainingTotal: initialTotal,
+            addedToSoll: 0
+        };
+    }
+
+    // Die ersten baseYearSoll Schichten decken das reguläre Jahressoll ab.
+    // Jede darüber hinaus gefahrene Schicht zählt für den Abbau der Altschichten.
+    let completedTag = 0;
+    let completedNacht = 0;
+
+    for (let i = baseYearSoll; i < totalDriven; i++) {
+        const s = chronologicalDrivenShifts[i];
+        if (s.isTag && !s.isNacht) {
+            if (completedTag < initialTag) {
+                completedTag++;
+            }
+        } else if (s.isNacht && !s.isTag) {
+            if (completedNacht < initialNacht) {
+                completedNacht++;
+            }
+        } else if (s.isTag && s.isNacht) {
+            // 24h-Dienst deckt beides ab, vorrangig offenes Tag oder Nacht
+            if (completedTag < initialTag) {
+                completedTag++;
+            } else if (completedNacht < initialNacht) {
+                completedNacht++;
+            }
+        } else {
+            // Sonstige Schicht (z. B. ITW)
+            if (completedTag < initialTag) {
+                completedTag++;
+            } else if (completedNacht < initialNacht) {
+                completedNacht++;
+            }
+        }
+    }
+
+    const completedTotal = completedTag + completedNacht;
+    const remainingTag = Math.max(0, initialTag - completedTag);
+    const remainingNacht = Math.max(0, initialNacht - completedNacht);
+    const remainingTotal = remainingTag + remainingNacht;
+    const addedToSoll = completedTotal;
+
+    return {
+        initialTag,
+        initialNacht,
+        initialTotal,
+        completedTag,
+        completedNacht,
+        completedTotal,
+        remainingTag,
+        remainingNacht,
+        remainingTotal,
+        addedToSoll
+    };
+}
+
