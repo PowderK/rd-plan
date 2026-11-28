@@ -6,9 +6,17 @@ export interface CarryoverCandidate {
     personName: string;
     prevSoll: number;
     prevIst: number;
+    prevIstTag: number;
+    prevIstNacht: number;
+    targetTag: number;
+    targetNacht: number;
     prevCarryover: number;
     effectiveSoll: number;
-    finalRest: number; // prevIst - effectiveSoll + prevCarryover
+    finalRest: number; // Gesamt-Übertrag
+    finalRestTag: number; // Tag-Übertrag
+    finalRestNacht: number; // Nacht-Übertrag
+    prevWeekendShifts: number; // Im Vorjahr gefahrene WE-Schichten
+    carryoverWeekend: number; // Akkumulierte WE-Schichten
     remainingOldTag: number;
     remainingOldNacht: number;
     remainingOldTotal: number;
@@ -99,7 +107,7 @@ export async function calculateYearEndCarryovers(
     // 8. Schichtübernahmen
     const shiftTransfers = await api.getShiftTransfers?.() || [];
 
-    // 9. Feature Settings
+    // 9. Feature & Weekend Settings
     const featAutoUe50 = await api.getSetting?.(`feature_auto_ue50_${departmentName}`);
     const autoUe50 = featAutoUe50 === 'true' || featAutoUe50 === true || featAutoUe50 === '1';
     const hlfbPercVal = await api.getSetting?.('hlfb_percentage');
@@ -108,11 +116,27 @@ export async function calculateYearEndCarryovers(
     const featOldRtwCalcVal = await api.getSetting?.(`feature_old_rtw_calc_${departmentName}`);
     const featureOldRtwCalc = featOldRtwCalcVal === 'true' || featOldRtwCalcVal === true;
 
+    const frDay = await api.getSetting?.('weekend_friday_day') === 'true';
+    const frNight = await api.getSetting?.('weekend_friday_night') === 'true';
+    const saDay = await api.getSetting?.('weekend_saturday_day') !== 'false';
+    const saNight = await api.getSetting?.('weekend_saturday_night') !== 'false';
+    const suDay = await api.getSetting?.('weekend_sunday_day') !== 'false';
+    const suNight = await api.getSetting?.('weekend_sunday_night') !== 'false';
+    const holDay = await api.getSetting?.('weekend_holiday_day') === 'true';
+    const holNight = await api.getSetting?.('weekend_holiday_night') === 'true';
+    const holidaysList = await api.getHolidaysForYear?.(prevYear) || [];
+    const holidays = new Set<string>((holidaysList || []).map((h: any) => String(h.date)));
+
     // 10. Vorjahres-Überträge laden
     const prevCarryoverList = await api.getYearCarryovers?.(prevYear) || [];
-    const prevCarryoversMap: Record<number, number> = {};
+    const prevCarryoversMap: Record<number, { shifts: number; tag: number; nacht: number; weekend: number }> = {};
     (prevCarryoverList || []).forEach((c: any) => {
-        prevCarryoversMap[Number(c.person_id)] = Number(c.carryover_shifts) || 0;
+        prevCarryoversMap[Number(c.person_id)] = {
+            shifts: Number(c.carryover_shifts) || 0,
+            tag: Number(c.carryover_tag) || 0,
+            nacht: Number(c.carryover_nacht) || 0,
+            weekend: Number(c.carryover_weekend) || 0
+        };
     });
 
     // 11. Hamilton Soll berechnen
@@ -121,7 +145,7 @@ export async function calculateYearEndCarryovers(
         flattenedRoster,
         personnel,
         azubis,
-        {}, // ue50MonthlyMap fallback
+        {},
         auswertungByType,
         {
             rtw: rtwVehicles,
@@ -146,13 +170,16 @@ export async function calculateYearEndCarryovers(
         return mode === 'tag' ? 1 : 2;
     };
 
-    // 13. Zähle gefahrene Schichten je Person im gesamten Vorjahr
+    // 13. Zähle gefahrene Schichten (Gesamt, Tag, Nacht, WE) je Person
     const results: CarryoverCandidate[] = [];
 
     for (const p of personnel) {
         const key = `p_${p.id}`;
         const baseYearSoll = (targetsByPersonId[p.id] || []).reduce((a: number, b: number) => a + b, 0);
         let sumDriven = 0;
+        let tagCntY = 0;
+        let nachtCntY = 0;
+        let weekendCntY = 0;
         const personDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }> = [];
 
         for (let mIdx = 0; mIdx < 12; mIdx++) {
@@ -176,21 +203,48 @@ export async function calculateYearEndCarryovers(
             for (const iso of deptDays) {
                 const cell = cellMap[key]?.[iso];
                 const t = String(cell?.type || '');
+                let isShift = false;
+                let isTag = false;
+                let isNacht = false;
+
                 if (/^rtw\d+_(tag|nacht)_(1|2)$/.test(t)) {
                     sumDriven += 1;
-                    personDrivenShifts.push({
-                        date: iso,
-                        isTag: t.includes('_tag_'),
-                        isNacht: t.includes('_nacht_')
-                    });
+                    isShift = true;
+                    isTag = t.includes('_tag_');
+                    isNacht = t.includes('_nacht_');
+                    if (isTag) tagCntY += 1;
+                    if (isNacht) nachtCntY += 1;
                 } else if (/^nef(\d+)?_assist$/.test(t)) {
                     const w = getNefWeight(t);
                     sumDriven += w;
-                    personDrivenShifts.push({
-                        date: iso,
-                        isTag: true,
-                        isNacht: w === 2
-                    });
+                    isShift = true;
+                    isTag = true;
+                    isNacht = w === 2;
+                    tagCntY += 1;
+                    if (isNacht) nachtCntY += 1;
+                }
+
+                if (isShift) {
+                    personDrivenShifts.push({ date: iso, isTag, isNacht });
+
+                    // Prüfe Wochenendschicht
+                    const dow = new Date(iso).getDay();
+                    let matchesWeekend = false;
+                    if (holidays.has(iso)) {
+                        if ((isTag && holDay) || (isNacht && holNight)) matchesWeekend = true;
+                    }
+                    if (!matchesWeekend) {
+                        if (dow === 5) {
+                            if ((isTag && frDay) || (isNacht && frNight)) matchesWeekend = true;
+                        } else if (dow === 6) {
+                            if ((isTag && saDay) || (isNacht && saNight)) matchesWeekend = true;
+                        } else if (dow === 0) {
+                            if ((isTag && suDay) || (isNacht && suNight)) matchesWeekend = true;
+                        }
+                    }
+                    if (matchesWeekend) {
+                        weekendCntY += 1;
+                    }
                 }
             }
 
@@ -201,7 +255,23 @@ export async function calculateYearEndCarryovers(
                 const t = String(cell?.type || '');
                 if (t.startsWith('itw_row_')) {
                     sumDriven += 1;
+                    tagCntY += 1;
                     personDrivenShifts.push({ date: iso, isTag: true, isNacht: false });
+
+                    const dow = new Date(iso).getDay();
+                    let matchesWeekend = false;
+                    if (holidays.has(iso)) {
+                        if (holDay) matchesWeekend = true;
+                    } else if (dow === 5 && frDay) {
+                        matchesWeekend = true;
+                    } else if (dow === 6 && saDay) {
+                        matchesWeekend = true;
+                    } else if (dow === 0 && suDay) {
+                        matchesWeekend = true;
+                    }
+                    if (matchesWeekend) {
+                        weekendCntY += 1;
+                    }
                 }
             }
         }
@@ -214,8 +284,19 @@ export async function calculateYearEndCarryovers(
         }
 
         const effectiveSoll = baseYearSoll + (oldRtwProgress?.addedToSoll || 0);
-        const prevCarryover = prevCarryoversMap[p.id] || 0;
-        const finalRest = sumDriven - effectiveSoll + prevCarryover;
+        const prevC = prevCarryoversMap[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
+
+        // Tag- und Nacht-Soll (RTW/NEF ist im Jahresmittel 50/50 verteilt)
+        const targetTag = Math.round(effectiveSoll / 2);
+        const targetNacht = effectiveSoll - targetTag;
+
+        // Tag- und Nacht-Übertrag
+        const finalRestTag = tagCntY - targetTag + prevC.tag;
+        const finalRestNacht = nachtCntY - targetNacht + prevC.nacht;
+        const finalRest = finalRestTag + finalRestNacht;
+
+        // Akkumulierte WE-Schichten
+        const carryoverWeekend = weekendCntY + prevC.weekend;
 
         const remainingOldTag = oldRtwProgress ? oldRtwProgress.remainingTag : Number(p.old_rtw_shifts_tag || 0);
         const remainingOldNacht = oldRtwProgress ? oldRtwProgress.remainingNacht : Number(p.old_rtw_shifts_nacht || 0);
@@ -226,9 +307,17 @@ export async function calculateYearEndCarryovers(
             personName: `${p.name}, ${p.vorname || ''}`.trim().replace(/,\s*$/, ''),
             prevSoll: baseYearSoll,
             prevIst: sumDriven,
-            prevCarryover,
+            prevIstTag: tagCntY,
+            prevIstNacht: nachtCntY,
+            targetTag,
+            targetNacht,
+            prevCarryover: prevC.shifts,
             effectiveSoll,
             finalRest,
+            finalRestTag,
+            finalRestNacht,
+            prevWeekendShifts: weekendCntY,
+            carryoverWeekend,
             remainingOldTag,
             remainingOldNacht,
             remainingOldTotal

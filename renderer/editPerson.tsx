@@ -472,6 +472,9 @@ const EditPerson: React.FC = () => {
   const [showOldRtwCalcFeature, setShowOldRtwCalcFeature] = useState(false);
   const [showYearCarryoverFeature, setShowYearCarryoverFeature] = useState(false);
   const [yearCarryoverShifts, setYearCarryoverShifts] = useState<number>(0);
+  const [yearCarryoverTag, setYearCarryoverTag] = useState<number>(0);
+  const [yearCarryoverNacht, setYearCarryoverNacht] = useState<number>(0);
+  const [yearCarryoverWeekend, setYearCarryoverWeekend] = useState<number>(0);
   const [showShiftTransferFeature, setShowShiftTransferFeature] = useState(false);
   const [showShiftTransferManager, setShowShiftTransferManager] = useState(false);
   // Alte Qualifikations-States entfernt - jetzt über Qualifikationsperioden verwaltet
@@ -569,7 +572,12 @@ const EditPerson: React.FC = () => {
             const carryovers = await (window as any).api.getYearCarryovers?.(new Date().getFullYear());
             if (Array.isArray(carryovers)) {
               const row = carryovers.find((c: any) => c.person_id === id);
-              if (row) setYearCarryoverShifts(Number(row.carryover_shifts) || 0);
+              if (row) {
+                setYearCarryoverShifts(Number(row.carryover_shifts) || 0);
+                setYearCarryoverTag(Number(row.carryover_tag) || 0);
+                setYearCarryoverNacht(Number(row.carryover_nacht) || 0);
+                setYearCarryoverWeekend(Number(row.carryover_weekend) || 0);
+              }
             }
           }
         } catch (error) {
@@ -632,7 +640,7 @@ const EditPerson: React.FC = () => {
         oldRtwShiftsNacht
       });
       if (showYearCarryoverFeature && (window as any).api?.setYearCarryover) {
-        await (window as any).api.setYearCarryover(id, new Date().getFullYear(), yearCarryoverShifts);
+        await (window as any).api.setYearCarryover(id, new Date().getFullYear(), yearCarryoverShifts, yearCarryoverTag, yearCarryoverNacht, '', yearCarryoverWeekend);
       }
       if (window.opener) window.opener.postMessage('personnel-updated', '*');
       window.close();
@@ -1029,20 +1037,50 @@ const EditPerson: React.FC = () => {
           <label style={{ display: 'block', marginBottom: 6, fontWeight: 600 }}>
             Jahresübertrag ({new Date().getFullYear()})
           </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <input
-              type="number"
-              value={yearCarryoverShifts === 0 ? '' : yearCarryoverShifts}
-              onChange={(e) => setYearCarryoverShifts(e.target.value === '' ? 0 : Number(e.target.value))}
-              placeholder="0"
-              style={{ width: 120, padding: '8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '14px' }}
-            />
-            <span style={{ fontSize: '13px', color: '#475569' }}>
-              Schichten (Positiv = Schichtguthaben / Plusschichten; Negativ = noch zu fahrende Schichten / Rückstand)
-            </span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, alignItems: 'center' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, color: '#475569', marginBottom: 3 }}>Gesamt (Schichten)</label>
+              <input
+                type="number"
+                value={yearCarryoverShifts === 0 ? '' : yearCarryoverShifts}
+                onChange={(e) => setYearCarryoverShifts(e.target.value === '' ? 0 : Number(e.target.value))}
+                placeholder="0"
+                style={{ width: '100%', padding: '6px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '13px' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, color: '#475569', marginBottom: 3 }}>☀️ Tagschichten</label>
+              <input
+                type="number"
+                value={yearCarryoverTag === 0 ? '' : yearCarryoverTag}
+                onChange={(e) => setYearCarryoverTag(e.target.value === '' ? 0 : Number(e.target.value))}
+                placeholder="0"
+                style={{ width: '100%', padding: '6px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '13px' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, color: '#475569', marginBottom: 3 }}>🌙 Nachtschichten</label>
+              <input
+                type="number"
+                value={yearCarryoverNacht === 0 ? '' : yearCarryoverNacht}
+                onChange={(e) => setYearCarryoverNacht(e.target.value === '' ? 0 : Number(e.target.value))}
+                placeholder="0"
+                style={{ width: '100%', padding: '6px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '13px' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, color: '#475569', marginBottom: 3 }}>🏖️ WE-Schichten</label>
+              <input
+                type="number"
+                value={yearCarryoverWeekend === 0 ? '' : yearCarryoverWeekend}
+                onChange={(e) => setYearCarryoverWeekend(e.target.value === '' ? 0 : Number(e.target.value))}
+                placeholder="0"
+                style={{ width: '100%', padding: '6px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '13px' }}
+              />
+            </div>
           </div>
           <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 6 }}>
-            Bei aktivem Jahresübertrag wird dieser Wert im Dienstplan auf das Jahressaldo des laufenden Jahres angewendet.
+            Positiv = Guthaben, Negativ = Rückstand. Diese Werte fließen in das Jahressaldo, die Tag/Nacht-Balance und das Wochenendkonto ein.
           </div>
         </div>
       )}

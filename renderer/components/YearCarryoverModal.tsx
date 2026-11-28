@@ -22,6 +22,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
     const [candidates, setCandidates] = useState<CarryoverCandidate[]>([]);
     const [isApplying, setIsApplying] = useState(false);
     const [updateOldShifts, setUpdateOldShifts] = useState(true);
+    const [includeWeekend, setIncludeWeekend] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [filter, setFilter] = useState('');
 
@@ -68,20 +69,22 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
         const api = (window as any).api;
         if (!api) return;
 
-        const confirmMsg = `Möchten Sie die berechneten Jahresüberträge für ${candidates.length} Mitarbeiter verbindlich in das Planungsjahr ${targetYear} übernehmen?`;
+        const confirmMsg = `Möchten Sie die berechneten Jahresüberträge (inkl. Tag/Nacht & WE-Schichten) für ${candidates.length} Mitarbeiter verbindlich in das Planungsjahr ${targetYear} übernehmen?`;
         if (!window.confirm(confirmMsg)) return;
 
         setIsApplying(true);
         try {
             for (const c of candidates) {
+                const weToSave = includeWeekend ? c.carryoverWeekend : 0;
                 // Speichere in year_carryovers
                 await api.setYearCarryover?.(
                     c.personId,
                     targetYear,
                     c.finalRest,
-                    c.remainingOldTag,
-                    c.remainingOldNacht,
-                    `Übertrag aus ${prevYear}`
+                    c.finalRestTag,
+                    c.finalRestNacht,
+                    `Übertrag aus ${prevYear}`,
+                    weToSave
                 );
 
                 // Wenn gewünscht, aktualisiere die offenen alten RTW-Schichten auf Personalebene
@@ -98,7 +101,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                 }
             }
 
-            alert(`Jahresübertrag für ${candidates.length} Mitarbeiter aus dem Jahr ${prevYear} erfolgreich in das Jahr ${targetYear} übernommen!`);
+            alert(`Jahresübertrag (inkl. Tag/Nacht & WE) für ${candidates.length} Mitarbeiter aus dem Jahr ${prevYear} erfolgreich in das Jahr ${targetYear} übernommen!`);
             onApplied?.();
             onClose();
         } catch (err: any) {
@@ -124,8 +127,8 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                 background: '#ffffff',
                 borderRadius: 12,
                 width: '100%',
-                maxWidth: 850,
-                maxHeight: '90vh',
+                maxWidth: 960,
+                maxHeight: '92vh',
                 display: 'flex',
                 flexDirection: 'column',
                 boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
@@ -143,7 +146,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                     <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <h2 style={{ margin: 0, fontSize: 18, color: '#0f172a', fontWeight: 700 }}>
-                                🔄 1-Klick-Jahresübertrag
+                                🔄 1-Klick-Jahresübertrag (Tag/Nacht & WE)
                             </h2>
                             <span style={{
                                 background: '#e0f2fe',
@@ -157,7 +160,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                             </span>
                         </div>
                         <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 4 }}>
-                            Finale Endsalden aus Vorjahr <strong>{prevYear}</strong> berechnen und in Planungsjahr <strong>{targetYear}</strong> übernehmen.
+                            Finale Salden (Gesamt, ☀️ Tag / 🌙 Nacht & 🏖️ WE-Schichten) aus Vorjahr <strong>{prevYear}</strong> in das Jahr <strong>{targetYear}</strong> übernehmen.
                         </div>
                     </div>
                     <button
@@ -183,7 +186,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                         <div style={{ textAlign: 'center', padding: '60px 0', color: '#64748b' }}>
                             <div style={{ fontSize: 32, marginBottom: 12 }}>⏳</div>
                             <div style={{ fontWeight: 600 }}>Berechne Jahresendsalden für {prevYear}...</div>
-                            <div style={{ fontSize: '0.85em', marginTop: 4 }}>Hamilton-Soll, Ist-Schichten und Altschichten-Tilgung werden ermittelt.</div>
+                            <div style={{ fontSize: '0.85em', marginTop: 4 }}>Hamilton-Soll, Tag/Nacht-Verteilung, WE-Schichten und Altschichten-Tilgung werden ermittelt.</div>
                         </div>
                     ) : errorMsg ? (
                         <div style={{ padding: 16, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#991b1b' }}>
@@ -211,8 +214,8 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                 </div>
                             </div>
 
-                            {/* Search */}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                            {/* Options & Filter */}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
                                 <input
                                     type="text"
                                     placeholder="🔍 Mitarbeiter filtern..."
@@ -223,17 +226,27 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                         borderRadius: 6,
                                         border: '1px solid #cbd5e1',
                                         fontSize: '0.9em',
-                                        width: 250
+                                        width: 230
                                     }}
                                 />
-                                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.85em', color: '#475569', cursor: 'pointer' }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={updateOldShifts}
-                                        onChange={(e) => setUpdateOldShifts(e.target.checked)}
-                                    />
-                                    Verbleibende alte RTW-Schichten in Stammdaten fortschreiben
-                                </label>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.85em', color: '#475569', cursor: 'pointer' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={includeWeekend}
+                                            onChange={(e) => setIncludeWeekend(e.target.checked)}
+                                        />
+                                        🏖️ WE-Schichten ins Folgejahr mitnehmen
+                                    </label>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.85em', color: '#475569', cursor: 'pointer' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={updateOldShifts}
+                                            onChange={(e) => setUpdateOldShifts(e.target.checked)}
+                                        />
+                                        Alte RTW-Schichten in Stammdaten fortschreiben
+                                    </label>
+                                </div>
                             </div>
 
                             {/* Table */}
@@ -242,17 +255,20 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                     <thead>
                                         <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
                                             <th style={{ padding: '8px 12px' }}>Mitarbeiter</th>
-                                            <th style={{ padding: '8px 12px', textAlign: 'center' }}>Ist ({prevYear})</th>
-                                            <th style={{ padding: '8px 12px', textAlign: 'center' }}>Soll ({prevYear})</th>
-                                            <th style={{ padding: '8px 12px', textAlign: 'center' }}>Vorübertrag</th>
-                                            <th style={{ padding: '8px 12px', textAlign: 'center' }}>Übertrag für {targetYear}</th>
-                                            <th style={{ padding: '8px 12px', textAlign: 'center' }}>Offene Altschichten</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Ist ({prevYear})</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Soll ({prevYear})</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Übertrag Gesamt</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>☀️ Tag / 🌙 Nacht</th>
+                                            {includeWeekend && (
+                                                <th style={{ padding: '8px 10px', textAlign: 'center' }}>🏖️ WE-Übertrag</th>
+                                            )}
+                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Offene Altschichten</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {filtered.length === 0 ? (
                                             <tr>
-                                                <td colSpan={6} style={{ padding: '24px 0', textAlign: 'center', color: '#94a3b8' }}>
+                                                <td colSpan={includeWeekend ? 7 : 6} style={{ padding: '24px 0', textAlign: 'center', color: '#94a3b8' }}>
                                                     Keine Mitarbeiter gefunden.
                                                 </td>
                                             </tr>
@@ -264,16 +280,13 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                                         <td style={{ padding: '8px 12px', fontWeight: 600, color: '#1e293b' }}>
                                                             {c.personName}
                                                         </td>
-                                                        <td style={{ padding: '8px 12px', textAlign: 'center' }}>
-                                                            {c.prevIst}
+                                                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                                            <strong>{c.prevIst}</strong> <small style={{ color: '#64748b' }}>({c.prevIstTag}T / {c.prevIstNacht}N)</small>
                                                         </td>
-                                                        <td style={{ padding: '8px 12px', textAlign: 'center' }}>
-                                                            {c.effectiveSoll} {c.effectiveSoll !== c.prevSoll && <small style={{ color: '#0369a1' }} title="Inkl. Tilgung alter Schichten">({c.prevSoll} + {c.effectiveSoll - c.prevSoll})</small>}
+                                                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                                            <strong>{c.effectiveSoll}</strong> <small style={{ color: '#64748b' }}>({c.targetTag}T / {c.targetNacht}N)</small>
                                                         </td>
-                                                        <td style={{ padding: '8px 12px', textAlign: 'center', color: c.prevCarryover > 0 ? '#16a34a' : (c.prevCarryover < 0 ? '#dc2626' : '#64748b') }}>
-                                                            {c.prevCarryover > 0 ? `+${c.prevCarryover}` : c.prevCarryover}
-                                                        </td>
-                                                        <td style={{ padding: '8px 12px', textAlign: 'center' }}>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                                                             {c.finalRest > 0 ? (
                                                                 <span style={{ background: '#dcfce7', color: '#166534', padding: '3px 8px', borderRadius: 4, fontWeight: 700 }}>
                                                                     +{c.finalRest} (Guthaben)
@@ -288,7 +301,27 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td style={{ padding: '8px 12px', textAlign: 'center' }}>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                                            <span style={{
+                                                                fontWeight: 600,
+                                                                color: c.finalRestTag > 0 ? '#16a34a' : (c.finalRestTag < 0 ? '#dc2626' : '#64748b')
+                                                            }}>
+                                                                ☀️ {c.finalRestTag > 0 ? `+${c.finalRestTag}` : c.finalRestTag}
+                                                            </span>
+                                                            {' / '}
+                                                            <span style={{
+                                                                fontWeight: 600,
+                                                                color: c.finalRestNacht > 0 ? '#16a34a' : (c.finalRestNacht < 0 ? '#dc2626' : '#64748b')
+                                                            }}>
+                                                                🌙 {c.finalRestNacht > 0 ? `+${c.finalRestNacht}` : c.finalRestNacht}
+                                                            </span>
+                                                        </td>
+                                                        {includeWeekend && (
+                                                            <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600, color: '#0369a1' }}>
+                                                                🏖️ {c.carryoverWeekend} <small style={{ color: '#64748b' }}>({c.prevWeekendShifts} in {prevYear})</small>
+                                                            </td>
+                                                        )}
+                                                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                                                             {c.remainingOldTotal > 0 ? (
                                                                 <span style={{ color: '#0284c7', fontWeight: 600 }} title={`☀️ ${c.remainingOldTag} Tag / 🌙 ${c.remainingOldNacht} Nacht`}>
                                                                     ☀️ {c.remainingOldTag} / 🌙 {c.remainingOldNacht}

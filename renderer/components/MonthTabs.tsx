@@ -152,7 +152,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
     const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
     const [showYearCarryoverModal, setShowYearCarryoverModal] = useState(false);
-    const [yearCarryovers, setYearCarryovers] = useState<Record<number, number>>({});
+    const [yearCarryovers, setYearCarryovers] = useState<Record<number, { shifts: number; tag: number; nacht: number; weekend: number }>>({});
     // Schichtübernahmen
     const [shiftTransfers, setShiftTransfers] = useState<any[]>([]);
     const [azubiAutoState, setAzubiAutoState] = useState<ShiftSummary[] | null>(null);
@@ -326,9 +326,14 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             try {
                 const carryList = await (window as any).api.getYearCarryovers?.(year);
                 if (Array.isArray(carryList)) {
-                    const cMap: Record<number, number> = {};
+                    const cMap: Record<number, { shifts: number; tag: number; nacht: number; weekend: number }> = {};
                     carryList.forEach((c: any) => {
-                        cMap[Number(c.person_id)] = Number(c.carryover_shifts) || 0;
+                        cMap[Number(c.person_id)] = {
+                            shifts: Number(c.carryover_shifts) || 0,
+                            tag: Number(c.carryover_tag) || 0,
+                            nacht: Number(c.carryover_nacht) || 0,
+                            weekend: Number(c.carryover_weekend) || 0
+                        };
                     });
                     setYearCarryovers(cMap);
                 }
@@ -623,9 +628,14 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 setFeatureYearCarryover(featCarry === 'true' || featCarry === true);
                 const carryList = await (window as any).api.getYearCarryovers?.(year);
                 if (Array.isArray(carryList)) {
-                    const cMap: Record<number, number> = {};
+                    const cMap: Record<number, { shifts: number; tag: number; nacht: number; weekend: number }> = {};
                     carryList.forEach((c: any) => {
-                        cMap[Number(c.person_id)] = Number(c.carryover_shifts) || 0;
+                        cMap[Number(c.person_id)] = {
+                            shifts: Number(c.carryover_shifts) || 0,
+                            tag: Number(c.carryover_tag) || 0,
+                            nacht: Number(c.carryover_nacht) || 0,
+                            weekend: Number(c.carryover_weekend) || 0
+                        };
                     });
                     setYearCarryovers(cMap);
                 }
@@ -2044,7 +2054,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             const drivenYearMap: Record<string, number> = {};
             const effectiveYearSollMap: Record<string, number> = {};
             const oldRtwProgressMap: Record<string, OldRtwShiftProgress> = {};
-            const yearCarryoversMap: Record<string, number> = {};
+            const yearCarryoversMap: Record<string, { shifts: number; tag: number; nacht: number; weekend: number }> = {};
             const perPersonAssignedWeightedInMonth: Record<string, number> = {};
             const perPersonNefInMonth: Record<string, number> = {};
             const perPersonItwInMonth: Record<string, number> = {};
@@ -2206,9 +2216,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         }
                     }
                 }
+                const carryoverObj = featureYearCarryover ? (yearCarryovers[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 }) : { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
                 drivenYearMap[key] = sumDrivenY;
-                perPersonRtwTagNightYear[key] = { tag: tagCntY, nacht: nachtCntY };
-                perPersonWeekendInYear[key] = weekendCntY;
+                perPersonRtwTagNightYear[key] = { tag: tagCntY + carryoverObj.tag, nacht: nachtCntY + carryoverObj.nacht };
+                perPersonWeekendInYear[key] = weekendCntY + carryoverObj.weekend;
 
                 // Sortiere gefahrene Schichten chronologisch für alte RTW-Schichten Berechnung
                 personDrivenShifts.sort((a, b) => a.date.localeCompare(b.date));
@@ -2220,8 +2231,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 }
                 const effectiveYearSoll = baseYearSoll + (oldRtwProgress?.addedToSoll || 0);
                 effectiveYearSollMap[key] = effectiveYearSoll;
-                const carryover = featureYearCarryover ? (yearCarryovers[p.id] || 0) : 0;
-                yearCarryoversMap[key] = carryover;
+                yearCarryoversMap[key] = carryoverObj;
 
                 // Monthly Stats (aktueller Monat für Soll/Ist)
                 let cntM = 0;
@@ -2364,7 +2374,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             const key = `p_${p.id}`;
             const cumTarget = targetCumulativeMap[key] || 0;
             const cumDriven = drivenCumulativeMap[key] || 0;
-            const carryover = yearCarryoversMap[key] || 0;
+            const carryoverObj = yearCarryoversMap[key] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
+            const carryover = typeof carryoverObj === 'object' ? carryoverObj.shifts : (Number(carryoverObj) || 0);
             const deficit = cumTarget - cumDriven - carryover;
             const yearSoll = effectiveYearSollMap[key] ?? (targetYearMap[key] || 0);
             const yearIst = drivenYearMap[key] || 0;
@@ -3891,7 +3902,11 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const itw = itwEnabled ? (perPersonItwInMonth[key] || 0) : 0;
                                         const baseYearSoll = targetYearMap[key] || 0;
                                         const effectiveYearSoll = effectiveYearSollMap[key] ?? baseYearSoll;
-                                        const carryover = yearCarryoversMap[key] || 0;
+                                        const carryoverObj = yearCarryoversMap[key] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
+                                        const carryover = typeof carryoverObj === 'object' ? carryoverObj.shifts : (Number(carryoverObj) || 0);
+                                        const carryoverTag = typeof carryoverObj === 'object' ? carryoverObj.tag : 0;
+                                        const carryoverNacht = typeof carryoverObj === 'object' ? carryoverObj.nacht : 0;
+                                        const carryoverWeekend = typeof carryoverObj === 'object' ? carryoverObj.weekend : 0;
                                         const oldRtwProg = oldRtwProgressMap[key];
                                         const rest = (() => {
                                             const dy = drivenYearMap[key] || 0;
@@ -3939,6 +3954,9 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             hasTransfer,
                                             oldRtwProgress: oldRtwProg,
                                             carryover,
+                                            carryoverTag,
+                                            carryoverNacht,
+                                            carryoverWeekend,
                                             effectiveYearSoll,
                                             baseYearSoll
                                         } as any;
@@ -4442,7 +4460,11 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const itw = itwEnabled ? (perPersonItwInMonth[key] || 0) : 0;
                                         const baseYearSoll = targetYearMap[key] || 0;
                                         const effectiveYearSoll = effectiveYearSollMap[key] ?? baseYearSoll;
-                                        const carryover = yearCarryoversMap[key] || 0;
+                                        const carryoverObj = yearCarryoversMap[key] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
+                                        const carryover = typeof carryoverObj === 'object' ? carryoverObj.shifts : (Number(carryoverObj) || 0);
+                                        const carryoverTag = typeof carryoverObj === 'object' ? carryoverObj.tag : 0;
+                                        const carryoverNacht = typeof carryoverObj === 'object' ? carryoverObj.nacht : 0;
+                                        const carryoverWeekend = typeof carryoverObj === 'object' ? carryoverObj.weekend : 0;
                                         const oldRtwProg = oldRtwProgressMap[key];
                                         const rest = (() => {
                                             const dy = drivenYearMap[key] || 0;
@@ -4480,6 +4502,9 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             oldRtwShifts,
                                             oldRtwProgress: oldRtwProg,
                                             carryover,
+                                            carryoverTag,
+                                            carryoverNacht,
+                                            carryoverWeekend,
                                             effectiveYearSoll,
                                             baseYearSoll
                                         } as any;
