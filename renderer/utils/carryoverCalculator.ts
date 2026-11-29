@@ -1,5 +1,12 @@
 import { buildVehicleActivationMap, calculateTargets, calcOldRtwShiftProgress, OldRtwShiftProgress } from './calculation';
-import { departmentNameToId } from '../components/MonthTabs';
+import {
+    yearMonthKey,
+    qualificationAppliesInMonth,
+    indexDepartmentPeriodsByPerson,
+    buildDepartmentActiveMonthly,
+    isMonthAfterFiftiethBirthday,
+    departmentNameToId
+} from './personPeriods';
 
 export interface CarryoverCandidate {
     personId: number;
@@ -31,12 +38,110 @@ export async function calculateYearEndCarryovers(
 
     const deptId = departmentNameToId(departmentName);
 
-    // 1. Lade Personal für die Abteilung
-    const rawPersonnel = await api.getPersonnelList?.(true, undefined, departmentName) || [];
-    const personnel = (Array.isArray(rawPersonnel) ? rawPersonnel : []).filter((p: any) => {
-        return p && p.active !== false && p.active !== 0;
+    // 1. Lade Personal & Zeiträume für die Abteilung im Vorjahr (analog EinteilungPage & ValuesPage)
+    const prevYearStr = prevYear.toString();
+    const [rawPersonnel, allQualPeriods, allDeptPeriods, hlfbQualSetting, ue50QualSetting, lpalQualSetting, taucherQualSetting, rdQualSetting, featTSetting, globTSetting, featAutoUe50, globAutoUe50] = await Promise.all([
+        api.getPersonnelList?.(false, prevYearStr, departmentName) || [],
+        api.getAllQualificationPeriods?.() || [],
+        api.getAllPersonnelDepartmentPeriods?.() || [],
+        api.getSetting?.('hlfb_qualification_type'),
+        api.getSetting?.('ue50_qualification_type'),
+        api.getSetting?.('lpal_qualification_type'),
+        api.getSetting?.('taucher_qualification_type'),
+        api.getSetting?.('rettungsdienst_qualification_type'),
+        api.getSetting?.(`feature_taucher_${departmentName}`),
+        api.getSetting?.('feature_taucher'),
+        api.getSetting?.(`feature_auto_ue50_${departmentName}`),
+        api.getSetting?.('feature_auto_ue50'),
+    ]);
+
+    const isTaucherEnabled = featTSetting !== null && featTSetting !== undefined
+        ? featTSetting === '1' || featTSetting === true || featTSetting === 'true'
+        : (globTSetting === null || globTSetting === undefined ? true : globTSetting === '1' || globTSetting === true || globTSetting === 'true');
+
+    const autoUe50 = featAutoUe50 !== null && featAutoUe50 !== undefined
+        ? (featAutoUe50 === '1' || featAutoUe50 === true || featAutoUe50 === 'true')
+        : (globAutoUe50 === null || globAutoUe50 === undefined ? true : globAutoUe50 === '1' || globAutoUe50 === true || globAutoUe50 === 'true');
+
+    const hlfbQualName = String(hlfbQualSetting || 'Fahrzeugführer HLF-B');
+    const ue50QualName = String(ue50QualSetting || 'Ü50');
+    const lpalQualName = String(lpalQualSetting || 'LPAL');
+    const taucherQualName = String(taucherQualSetting || 'Taucher');
+    const rdQualName = String(rdQualSetting || 'Rettungsdienst');
+
+    const periodsByPerson: Record<number, any[]> = {};
+    if (Array.isArray(allQualPeriods)) {
+        allQualPeriods.forEach((p: any) => {
+            if (!periodsByPerson[p.personId]) periodsByPerson[p.personId] = [];
+            periodsByPerson[p.personId].push(p);
+        });
+    }
+
+    const deptPeriodsByPerson = indexDepartmentPeriodsByPerson(
+        Array.isArray(allDeptPeriods) ? allDeptPeriods : []
+    );
+
+    const enrichedPersonnel = (rawPersonnel || []).map((p: any) => {
+        const pPeriods = periodsByPerson[p.id] || [];
+        const hlfbPeriods = pPeriods.filter((per: any) => per.qualType === hlfbQualName);
+        const ue50Periods = pPeriods.filter((per: any) => per.qualType === ue50QualName);
+        const lpalPeriods = pPeriods.filter((per: any) => per.qualType === lpalQualName);
+        const taucherPeriods = pPeriods.filter((per: any) => per.qualType === taucherQualName);
+        const rdPeriods = pPeriods.filter((per: any) => per.qualType === rdQualName);
+
+        const hlfbMonthly = Array(12).fill(false);
+        const ue50Monthly = Array(12).fill(false);
+        const lpalMonthly = Array(12).fill(false);
+        const taucherMonthly = Array(12).fill(false);
+        const rettungsdienstMonthly = Array(12).fill(false);
+
+        const qualApplies = (perList: any[], ym: string) =>
+            perList.some((per: any) => qualificationAppliesInMonth(per, ym));
+
+        for (let m = 0; m < 12; m++) {
+            const ym = yearMonthKey(prevYear, m);
+            if (hlfbPeriods.length > 0) hlfbMonthly[m] = qualApplies(hlfbPeriods, ym);
+            if (ue50Periods.length > 0) ue50Monthly[m] = qualApplies(ue50Periods, ym);
+            if (lpalPeriods.length > 0) lpalMonthly[m] = qualApplies(lpalPeriods, ym);
+            if (isTaucherEnabled && taucherPeriods.length > 0) taucherMonthly[m] = qualApplies(taucherPeriods, ym);
+            let rdActive = rdPeriods.length > 0 ? qualApplies(rdPeriods, ym) : false;
+            if (autoUe50 && p.birthDate && !ue50Monthly[m] && isMonthAfterFiftiethBirthday(p.birthDate, ym)) {
+                rdActive = false;
+            }
+            rettungsdienstMonthly[m] = rdActive;
+        }
+
+        const deptActiveMonthly = buildDepartmentActiveMonthly(
+            p.id,
+            prevYear,
+            deptPeriodsByPerson,
+            departmentName
+        );
+
+        const staticFlag = p.fahrzeugfuehrerHLFB === 1 || p.fahrzeugfuehrerHLFB === true || p.fahrzeugfuehrerHLFB === '1';
+        if (hlfbPeriods.length === 0 && staticFlag) {
+            hlfbMonthly.fill(true);
+        }
+
+        return {
+            ...p,
+            fahrzeugfuehrerHLFB: hlfbMonthly.some(Boolean),
+            hlfbMonthly,
+            ue50: ue50Monthly.some(Boolean),
+            ue50Monthly,
+            lpal: lpalMonthly.some(Boolean),
+            lpalMonthly,
+            taucher: isTaucherEnabled && taucherMonthly.some(Boolean),
+            taucherMonthly,
+            rettungsdienst: rettungsdienstMonthly.some(Boolean),
+            rettungsdienstMonthly,
+            deptActiveMonthly
+        };
     });
-    if (personnel.length === 0) return [];
+
+    // Nur Personen mit Rettungsdienst-Qualifikation im Vorjahr für ganzjährige Soll-Berechnung (analog EinteilungPage)
+    const targetPersonnel = enrichedPersonnel.filter((p: any) => p.rettungsdienstMonthly?.some(Boolean));
+    if (targetPersonnel.length === 0) return [];
 
     // 2. Lade Dienstplan des Vorjahres
     const dutyRosterEntries = await api.getDutyRoster?.(prevYear, departmentName) || [];
@@ -108,8 +213,6 @@ export async function calculateYearEndCarryovers(
     const shiftTransfers = await api.getShiftTransfers?.() || [];
 
     // 9. Feature & Weekend Settings
-    const featAutoUe50 = await api.getSetting?.(`feature_auto_ue50_${departmentName}`);
-    const autoUe50 = featAutoUe50 === 'true' || featAutoUe50 === true || featAutoUe50 === '1';
     const hlfbPercVal = await api.getSetting?.('hlfb_percentage');
     const hlfbFactor = (Number(hlfbPercVal) || 75) / 100;
 
@@ -140,12 +243,20 @@ export async function calculateYearEndCarryovers(
     });
 
     // 11. Hamilton Soll berechnen
+    const ue50MonthlyMap: Record<number, boolean[]> = {};
+    targetPersonnel.forEach((p: any) => { ue50MonthlyMap[p.id] = p.ue50Monthly; });
+
+    const hlfbPeriodsByPerson: Record<number, any[]> = {};
+    (allQualPeriods || []).filter((per: any) => per.qualType === hlfbQualName).forEach((per: any) => {
+        (hlfbPeriodsByPerson[per.personId] ||= []).push(per);
+    });
+
     const targetsByPersonId = calculateTargets(
         prevYear,
         flattenedRoster,
-        personnel,
+        targetPersonnel,
         azubis,
-        {},
+        ue50MonthlyMap,
         auswertungByType,
         {
             rtw: rtwVehicles,
@@ -154,7 +265,7 @@ export async function calculateYearEndCarryovers(
         { rtwActs, nefActs },
         deptId,
         deptPatternSeqs,
-        {},
+        hlfbPeriodsByPerson,
         shiftTransfers,
         { rtwPeriods, nefPeriods },
         hlfbFactor,
@@ -173,7 +284,7 @@ export async function calculateYearEndCarryovers(
     // 13. Zähle gefahrene Schichten (Gesamt, Tag, Nacht, WE) je Person
     const results: CarryoverCandidate[] = [];
 
-    for (const p of personnel) {
+    for (const p of targetPersonnel) {
         const key = `p_${p.id}`;
         const baseYearSoll = (targetsByPersonId[p.id] || []).reduce((a: number, b: number) => a + b, 0);
         let sumDriven = 0;

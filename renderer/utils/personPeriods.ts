@@ -11,6 +11,14 @@ export function normalizeDepartmentName(dept?: string): string {
   return d;
 }
 
+/** Abteilungsnummer aus Anzeigenamen (z. B. „2. Abteilung“ → 2). */
+export function departmentNameToId(departmentName?: string): number {
+  const d = String(departmentName || '');
+  if (d.includes('3')) return 3;
+  if (d.includes('2')) return 2;
+  return 1;
+}
+
 /** Qualifikation gilt im Monat YYYY-MM (Endmonat inklusive). */
 export function qualificationAppliesInMonth(
   period: { startYM?: string; endYM?: string | null; active?: boolean | number },
@@ -23,9 +31,19 @@ export function qualificationAppliesInMonth(
   return start <= ym && (!end || end >= ym);
 }
 
+export type DepartmentPeriodRow = {
+  person_id?: number;
+  personId?: number;
+  department?: string;
+  startDate?: string;
+  start_date?: string;
+  endDate?: string | null;
+  end_date?: string | null;
+};
+
 /** Abteilungszugehörigkeit im Kalendermonat (Enddatum = letzter aktiver Tag). */
 export function departmentAppliesInMonth(
-  period: { department?: string; startDate?: string; endDate?: string | null },
+  period: DepartmentPeriodRow,
   departmentName: string | undefined,
   year: number,
   monthIndex: number
@@ -33,25 +51,18 @@ export function departmentAppliesInMonth(
   const targetDept = normalizeDepartmentName(departmentName);
   if (normalizeDepartmentName(period.department) !== targetDept) return false;
 
-  const start = String(period.startDate || '').slice(0, 10);
+  const start = String(period.startDate || period.start_date || '').slice(0, 10);
   if (!start) return false;
 
   const m = monthIndex + 1;
   const monthStart = `${year}-${String(m).padStart(2, '0')}-01`;
   const lastDay = new Date(year, m, 0).getDate();
   const monthEnd = `${year}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-  const end = period.endDate ? String(period.endDate).slice(0, 10) : '';
+  const endRaw = period.endDate != null ? period.endDate : period.end_date;
+  const end = endRaw ? String(endRaw).slice(0, 10) : '';
 
   return start <= monthEnd && (!end || end >= monthStart);
 }
-
-export type DepartmentPeriodRow = {
-  person_id?: number;
-  personId?: number;
-  department?: string;
-  startDate?: string;
-  endDate?: string | null;
-};
 
 export function indexDepartmentPeriodsByPerson(
   rows: DepartmentPeriodRow[]
