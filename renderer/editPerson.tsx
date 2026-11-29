@@ -531,12 +531,15 @@ const EditPerson: React.FC = () => {
           setSort(person.sort ?? 0);
           setPersonnelNumber(person.personnelNumber || '');
           setRoleId(person.roleId || null);
+          const rawOldShifts = Number(person.old_rtw_shifts) || 0;
           const rawTag = Number(person.old_rtw_shifts_tag) || 0;
           const rawNacht = Number(person.old_rtw_shifts_nacht) || 0;
           const oldDiff = rawTag - rawNacht;
           const normTag = oldDiff > 0 ? oldDiff : 0;
           const normNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
-          setOldRtwShifts(normTag + normNacht);
+          // Gesamtzahl ist person.old_rtw_shifts, mindestens aber der Überhang
+          const normTotal = Math.max(rawOldShifts, normTag + normNacht);
+          setOldRtwShifts(normTotal);
           setOldRtwShiftsTag(normTag);
           setOldRtwShiftsNacht(normNacht);
           setActive(person.active !== 0 && person.active !== false);
@@ -677,7 +680,7 @@ const EditPerson: React.FC = () => {
         sort,
         personnelNumber: personnelNumber.trim(),
         roleId,
-        oldRtwShifts: showOldRtwCalcFeature ? (oldRtwShiftsTag + oldRtwShiftsNacht) : oldRtwShifts,
+        oldRtwShifts: showOldRtwCalcFeature ? Math.max(oldRtwShifts, oldRtwShiftsTag + oldRtwShiftsNacht) : oldRtwShifts,
         oldRtwShiftsTag,
         oldRtwShiftsNacht
       });
@@ -1384,10 +1387,27 @@ const EditPerson: React.FC = () => {
 
               {showOldRtwCalcFeature ? (
                 <div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, alignItems: 'center' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr', gap: 12, alignItems: 'center' }}>
                     <div>
                       <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
-                        ☀️ Noch zu fahrende Tagschichten:
+                        Gesamtzahl Altschichten:
+                      </label>
+                      <input
+                        type="number"
+                        value={oldRtwShifts === 0 ? '' : oldRtwShifts}
+                        onChange={e => {
+                          const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
+                          const overhang = oldRtwShiftsTag + oldRtwShiftsNacht;
+                          setOldRtwShifts(Math.max(val, overhang));
+                        }}
+                        min={oldRtwShiftsTag + oldRtwShiftsNacht}
+                        placeholder="0"
+                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
+                        ☀️ Tag-Überhang:
                       </label>
                       <input
                         type="number"
@@ -1397,9 +1417,7 @@ const EditPerson: React.FC = () => {
                           setOldRtwShiftsTag(val);
                           if (val > 0) {
                             setOldRtwShiftsNacht(0);
-                            setOldRtwShifts(val);
-                          } else {
-                            setOldRtwShifts(oldRtwShiftsNacht);
+                            setOldRtwShifts(prev => Math.max(prev, val));
                           }
                         }}
                         min="0"
@@ -1409,7 +1427,7 @@ const EditPerson: React.FC = () => {
                     </div>
                     <div>
                       <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
-                        🌙 Noch zu fahrende Nachtschichten:
+                        🌙 Nacht-Überhang:
                       </label>
                       <input
                         type="number"
@@ -1419,9 +1437,7 @@ const EditPerson: React.FC = () => {
                           setOldRtwShiftsNacht(val);
                           if (val > 0) {
                             setOldRtwShiftsTag(0);
-                            setOldRtwShifts(val);
-                          } else {
-                            setOldRtwShifts(oldRtwShiftsTag);
+                            setOldRtwShifts(prev => Math.max(prev, val));
                           }
                         }}
                         min="0"
@@ -1431,15 +1447,15 @@ const EditPerson: React.FC = () => {
                     </div>
                     <div>
                       <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
-                        Überhang Altschichten:
+                        Überhang:
                       </label>
                       <div style={{ padding: '6px 10px', background: '#dcfce7', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, fontWeight: 700, color: '#166534', textAlign: 'center' }}>
-                        {oldRtwShiftsTag > 0 ? `☀️ ${oldRtwShiftsTag} Tag` : oldRtwShiftsNacht > 0 ? `🌙 ${oldRtwShiftsNacht} Nacht` : '⚖️ Ausgeglichen (0)'}
+                        {oldRtwShiftsTag > 0 ? `☀️ +${oldRtwShiftsTag} Tag` : oldRtwShiftsNacht > 0 ? `🌙 +${oldRtwShiftsNacht} Nacht` : '⚖️ Ausgeglichen (0)'}
                       </div>
                     </div>
                   </div>
                   <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>
-                    ℹ️ Es kann nur ein Überhang an Tag- ODER Nachtschichten erfasst werden (oder 0 = ausgeglichen).
+                    ℹ️ Gesamtzahl der noch zu fahrenden Schichten eintragen (z. B. 5). Getrennt davon den Tag- oder Nacht-Überhang einstellen (z. B. +1 Tag; oder 0 = ausgeglichen).
                   </div>
                 </div>
               ) : (

@@ -655,28 +655,22 @@ export function calcOldRtwShiftProgress(
     baseYearSoll: number,
     chronologicalDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }>
 ): OldRtwShiftProgress {
+    let initialTotal = Number(person.old_rtw_shifts ?? person.oldRtwShifts) || 0;
     let initialTag = Number(person.old_rtw_shifts_tag ?? person.oldRtwShiftsTag) || 0;
     let initialNacht = Number(person.old_rtw_shifts_nacht ?? person.oldRtwShiftsNacht) || 0;
-    const oldTot = Number(person.old_rtw_shifts ?? person.oldRtwShifts) || 0;
 
-    if (initialTag === 0 && initialNacht === 0 && oldTot > 0) {
-        initialTag = Math.ceil(oldTot / 2);
-        initialNacht = Math.floor(oldTot / 2);
-    }
-
-    // Nur der jeweilige Überhang: es geht nur Tag oder Nacht bzw. ausgeglichen (= 0)
+    // Tag/Nacht ist der jeweilige Überhang: es geht nur Tag oder Nacht bzw. ausgeglichen (= 0)
     const oldDiff = initialTag - initialNacht;
-    if (oldDiff > 0) {
-        initialTag = oldDiff;
-        initialNacht = 0;
-    } else if (oldDiff < 0) {
-        initialNacht = Math.abs(oldDiff);
-        initialTag = 0;
-    } else {
-        initialTag = 0;
-        initialNacht = 0;
+    initialTag = oldDiff > 0 ? oldDiff : 0;
+    initialNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
+
+    // Falls Gesamtzahl nicht gesetzt war, aber Tag/Nacht-Überhang angegeben ist
+    if (initialTotal <= 0 && (initialTag > 0 || initialNacht > 0)) {
+        initialTotal = initialTag + initialNacht;
     }
-    const initialTotal = initialTag + initialNacht;
+    // Überhang kann maximal so groß sein wie Gesamtzahl
+    if (initialTag > initialTotal) initialTag = initialTotal;
+    if (initialNacht > initialTotal) initialNacht = initialTotal;
 
     if (initialTotal <= 0) {
         return {
@@ -711,41 +705,27 @@ export function calcOldRtwShiftProgress(
 
     // Die ersten baseYearSoll Schichten decken das reguläre Jahressoll ab.
     // Jede darüber hinaus gefahrene Schicht zählt für den Abbau der Altschichten.
+    let completedTotal = 0;
     let completedTag = 0;
     let completedNacht = 0;
 
-    for (let i = baseYearSoll; i < totalDriven; i++) {
+    for (let i = baseYearSoll; i < totalDriven && completedTotal < initialTotal; i++) {
         const s = chronologicalDrivenShifts[i];
-        if (s.isTag && !s.isNacht) {
-            if (completedTag < initialTag) {
-                completedTag++;
-            }
-        } else if (s.isNacht && !s.isTag) {
-            if (completedNacht < initialNacht) {
-                completedNacht++;
-            }
-        } else if (s.isTag && s.isNacht) {
-            // 24h-Dienst deckt beides ab, vorrangig offenes Tag oder Nacht
-            if (completedTag < initialTag) {
-                completedTag++;
-            } else if (completedNacht < initialNacht) {
-                completedNacht++;
-            }
-        } else {
-            // Sonstige Schicht (z. B. ITW)
-            if (completedTag < initialTag) {
-                completedTag++;
-            } else if (completedNacht < initialNacht) {
-                completedNacht++;
-            }
+        completedTotal++;
+
+        // Wenn ein Tag-Überhang offen ist und eine Tagschicht gefahren wird
+        if (s.isTag && completedTag < initialTag) {
+            completedTag++;
+        }
+        // Wenn ein Nacht-Überhang offen ist und eine Nachtschicht gefahren wird
+        else if (s.isNacht && completedNacht < initialNacht) {
+            completedNacht++;
         }
     }
 
-    const completedTotal = completedTag + completedNacht;
     const remainingTag = Math.max(0, initialTag - completedTag);
     const remainingNacht = Math.max(0, initialNacht - completedNacht);
-    const remainingTotal = remainingTag + remainingNacht;
-    const addedToSoll = completedTotal;
+    const remainingTotal = Math.max(0, initialTotal - completedTotal);
 
     return {
         initialTag,
@@ -757,7 +737,7 @@ export function calcOldRtwShiftProgress(
         remainingTag,
         remainingNacht,
         remainingTotal,
-        addedToSoll
+        addedToSoll: completedTotal
     };
 }
 
