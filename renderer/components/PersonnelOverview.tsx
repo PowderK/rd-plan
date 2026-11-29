@@ -2644,8 +2644,14 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                                 <div>
                                   <strong style={{ color: '#166534' }}>{oldTotal}</strong>
                                   {featureOldRtwCalc && (
-                                    <span style={{ fontSize: 11, color: '#15803d', marginLeft: 6 }}>
-                                      (☀️ {oldTag} / 🌙 {oldNacht})
+                                    <span style={{ fontSize: 11, marginLeft: 6 }}>
+                                      {oldTag > 0 ? (
+                                        <span style={{ color: '#d97706', fontWeight: 600 }}>☀️ {oldTag} Tag</span>
+                                      ) : oldNacht > 0 ? (
+                                        <span style={{ color: '#2563eb', fontWeight: 600 }}>🌙 {oldNacht} Nacht</span>
+                                      ) : (
+                                        <span style={{ color: '#15803d' }}>⚖️ Ausgeglichen</span>
+                                      )}
                                     </span>
                                   )}
                                 </div>
@@ -2668,7 +2674,13 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                                   {sign}{data.shifts} Schichten
                                 </div>
                                 <div style={{ fontSize: 11, color: '#64748b' }}>
-                                  ☀️ {data.tag > 0 ? `+${data.tag}` : data.tag} | 🌙 {data.nacht > 0 ? `+${data.nacht}` : data.nacht}
+                                  {data.tag > 0 ? (
+                                    <span style={{ color: '#d97706', fontWeight: 600 }}>☀️ +{data.tag} Tag</span>
+                                  ) : data.nacht > 0 ? (
+                                    <span style={{ color: '#2563eb', fontWeight: 600 }}>🌙 +{data.nacht} Nacht</span>
+                                  ) : (
+                                    <span>⚖️ Ausgeglichen</span>
+                                  )}
                                   {data.weekend !== 0 && (
                                     <span style={{ marginLeft: 4, color: '#0284c7' }}>| 🏖️ {data.weekend > 0 ? `+${data.weekend}` : data.weekend}</span>
                                   )}

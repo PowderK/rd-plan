@@ -663,6 +663,19 @@ export function calcOldRtwShiftProgress(
         initialTag = Math.ceil(oldTot / 2);
         initialNacht = Math.floor(oldTot / 2);
     }
+
+    // Nur der jeweilige Überhang: es geht nur Tag oder Nacht bzw. ausgeglichen (= 0)
+    const oldDiff = initialTag - initialNacht;
+    if (oldDiff > 0) {
+        initialTag = oldDiff;
+        initialNacht = 0;
+    } else if (oldDiff < 0) {
+        initialNacht = Math.abs(oldDiff);
+        initialTag = 0;
+    } else {
+        initialTag = 0;
+        initialNacht = 0;
+    }
     const initialTotal = initialTag + initialNacht;
 
     if (initialTotal <= 0) {

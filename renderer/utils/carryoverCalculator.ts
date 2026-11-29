@@ -427,20 +427,44 @@ export async function calculateYearEndCarryovers(
         const effectiveSoll = baseYearSoll + (oldRtwProgress?.addedToSoll || 0);
         const prevC = prevCarryoversMap[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
 
-        // Tag- und Nacht-Soll (RTW/NEF ist im Jahresmittel 50/50 verteilt)
+        // 1. Tag- und Nacht-Soll (RTW/NEF ist im Jahresmittel 50/50 verteilt)
         const targetTag = Math.round(effectiveSoll / 2);
         const targetNacht = effectiveSoll - targetTag;
 
-        // Tag- und Nacht-Übertrag
-        const finalRestTag = tagCntY - targetTag + prevC.tag;
-        const finalRestNacht = nachtCntY - targetNacht + prevC.nacht;
-        const finalRest = finalRestTag + finalRestNacht;
+        // 2. Gesamt-Übertrag (Ist vs Soll + Vorjahresübertrag)
+        const finalRest = sumDriven - effectiveSoll + prevC.shifts;
 
-        // Akkumulierte WE-Schichten
+        // 3. Tag/Nacht-Überhang:
+        // Bei der Übernahme der Tag-/Nachtschichten muss nur der jeweilige Überhang übertragen werden:
+        // es geht also nur Tag ODER Nacht bzw. ausgeglichen (= 0).
+        const totalTag = tagCntY + prevC.tag;
+        const totalNacht = nachtCntY + prevC.nacht;
+        const tnDiff = totalTag - totalNacht;
+
+        let finalRestTag = 0;
+        let finalRestNacht = 0;
+        if (tnDiff > 0) {
+            finalRestTag = tnDiff; // Tag-Überhang
+        } else if (tnDiff < 0) {
+            finalRestNacht = Math.abs(tnDiff); // Nacht-Überhang
+        }
+
+        // 4. Akkumulierte WE-Schichten
         const carryoverWeekend = weekendCntY + prevC.weekend;
 
-        const remainingOldTag = oldRtwProgress ? oldRtwProgress.remainingTag : Number(p.old_rtw_shifts_tag || 0);
-        const remainingOldNacht = oldRtwProgress ? oldRtwProgress.remainingNacht : Number(p.old_rtw_shifts_nacht || 0);
+        // 5. Offene Altschichten:
+        // Ebenso bei der Übernahme der Altschichten: nur der jeweilige Überhang (nur Tag oder nur Nacht bzw. 0 = ausgeglichen)
+        const rawOldTag = oldRtwProgress ? oldRtwProgress.remainingTag : Number(p.old_rtw_shifts_tag || 0);
+        const rawOldNacht = oldRtwProgress ? oldRtwProgress.remainingNacht : Number(p.old_rtw_shifts_nacht || 0);
+        const oldDiff = rawOldTag - rawOldNacht;
+
+        let remainingOldTag = 0;
+        let remainingOldNacht = 0;
+        if (oldDiff > 0) {
+            remainingOldTag = oldDiff;
+        } else if (oldDiff < 0) {
+            remainingOldNacht = Math.abs(oldDiff);
+        }
         const remainingOldTotal = remainingOldTag + remainingOldNacht;
 
         results.push({
