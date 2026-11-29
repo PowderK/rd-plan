@@ -401,24 +401,20 @@ async function main() {
     const inactiveRtws = rtwVehicles.filter(v => v.archived_year && v.archived_year < year);
     check(`Archivierte RTW (${inactiveRtws.length}) sind ausgeschlossen`, true, `Anzahl: ${inactiveRtws.length}`);
 
-    // Check 5: Alte RTW-Schichten Berechnung (Feature 2 Unit Test mit Gesamtzahl + getrenntem Überhang)
-    // Mitarbeiter hat Gesamtzahl: 5 Schichten noch offen, davon Überhang: 1 Tag (z. B. 3 Tag, 2 Nacht)
+    // Check 5: Alte RTW-Schichten Berechnung (Feature 2 Unit Test mit komplett entkoppelter Gesamtzahl & Überhang)
+    // Beispiel: Mitarbeiter hat 10 Altschichten gesamt und 2 Tag im Überhang
     const baseSoll = 10;
     const shifts = [];
     for (let i = 1; i <= 10; i++) {
         shifts.push({ date: `2026-01-${String(i).padStart(2, '0')}`, isTag: true, isNacht: false });
     }
-    // 7 Extra-Schichten (Tag, Nacht, Tag, Tag, Tag, Nacht, Nacht)
-    shifts.push({ date: '2026-02-01', isTag: true, isNacht: false });
-    shifts.push({ date: '2026-02-02', isTag: false, isNacht: true });
-    shifts.push({ date: '2026-02-03', isTag: true, isNacht: false });
-    shifts.push({ date: '2026-02-04', isTag: true, isNacht: false });
-    shifts.push({ date: '2026-02-05', isTag: true, isNacht: false });
-    shifts.push({ date: '2026-02-06', isTag: false, isNacht: true });
-    shifts.push({ date: '2026-02-07', isTag: false, isNacht: true });
+    // 12 Extra-Schichten (Tag, Nacht, Tag, Nacht, Tag, Nacht, Tag, Nacht, Tag, Nacht, Tag, Nacht)
+    for (let i = 1; i <= 12; i++) {
+        shifts.push({ date: `2026-02-${String(i).padStart(2, '0')}`, isTag: i % 2 !== 0, isNacht: i % 2 === 0 });
+    }
 
-    const testTotalOld = 5;
-    const testRawTag = 1; // Überhang 1 Tag
+    const testTotalOld = 10;
+    const testRawTag = 2; // Überhang 2 Tag (unabhängig von den 10 Schichten)
     const testRawNacht = 0;
     const diff = testRawTag - testRawNacht;
     let openTag = diff > 0 ? diff : 0;
@@ -433,16 +429,16 @@ async function main() {
             openTotal--;
             absolvedTotal++;
             addedToSoll++;
-            if (s.isTag && openTag > 0) {
-                openTag--;
-                absolvedTag++;
-            } else if (s.isNacht && openNacht > 0) {
-                openNacht--;
-                absolvedNacht++;
-            }
+        }
+        if (s.isTag && openTag > 0) {
+            openTag--;
+            absolvedTag++;
+        } else if (s.isNacht && openNacht > 0) {
+            openNacht--;
+            absolvedNacht++;
         }
     });
-    check('Alte RTW-Schichten: Gesamtzahl (5) und Tag-Überhang (+1) werden sauber abgebaut', addedToSoll === 5 && absolvedTotal === 5 && absolvedTag === 1 && absolvedNacht === 0 && openTag === 0 && openTotal === 0);
+    check('Alte RTW-Schichten: Entkoppelte Gesamtzahl (10) und Tag-Überhang (+2) werden sauber abgebaut', addedToSoll === 10 && absolvedTotal === 10 && absolvedTag === 2 && absolvedNacht === 0 && openTag === 0 && openTotal === 0);
 
     // Check 6: Ü50 und LPAL erhalten keinen Jahresübertrag
     const ue50OrLpalIds = new Set(personnel.filter(p => p.ue50 || p.ue50Monthly.some(Boolean)).map(p => p.id));
