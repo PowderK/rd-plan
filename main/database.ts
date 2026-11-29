@@ -1212,7 +1212,7 @@ export const addPersonnel = async (db: AsyncDB, person: any) => {
     const { name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, oldRtwShifts, oldRtwShiftsTag, oldRtwShiftsNacht, department, birthDate } = person;
     const tag = Number(oldRtwShiftsTag) || 0;
     const nacht = Number(oldRtwShiftsNacht) || 0;
-    const totalOld = (tag > 0 || nacht > 0) ? (tag + nacht) : (Number(oldRtwShifts) || 0);
+    const totalOld = Number(oldRtwShifts) || 0;
 
     return await db.run(
         'INSERT INTO personnel (name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, old_rtw_shifts, old_rtw_shifts_tag, old_rtw_shifts_nacht, department, birthDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -1225,7 +1225,7 @@ export const updatePersonnel = async (db: AsyncDB, person: any) => {
     const { id, name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, personnelNumber, roleId, oldRtwShifts, oldRtwShiftsTag, oldRtwShiftsNacht, department, birthDate } = person;
     const tag = Number(oldRtwShiftsTag) || 0;
     const nacht = Number(oldRtwShiftsNacht) || 0;
-    const totalOld = (tag > 0 || nacht > 0) ? (tag + nacht) : (Number(oldRtwShifts) || 0);
+    const totalOld = Number(oldRtwShifts) || 0;
 
     await db.run(
         'UPDATE personnel SET name = ?, vorname = ?, active = ?, teilzeit = ?, fahrzeugfuehrer = ?, fahrzeugfuehrerHLFB = ?, nef = ?, itwMaschinist = ?, itwFahrzeugfuehrer = ?, personnelNumber = ?, roleId = ?, old_rtw_shifts = ?, old_rtw_shifts_tag = ?, old_rtw_shifts_nacht = ?, department = ?, birthDate = ? WHERE id = ?',

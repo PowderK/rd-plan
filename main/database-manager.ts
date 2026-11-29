@@ -3066,6 +3066,8 @@ export class DatabaseManager {
               personnelNumber: r.personnelNumber || null,
               roleId: r.roleId || null,
               oldRtwShifts: r.old_rtw_shifts || 0,
+              oldRtwShiftsTag: r.old_rtw_shifts_tag || 0,
+              oldRtwShiftsNacht: r.old_rtw_shifts_nacht || 0,
               department: personDept
             };
 
