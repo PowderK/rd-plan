@@ -228,6 +228,7 @@ export function computeWeightedPresence(
             if (!iso) continue;
             const month = new Date(iso + 'T00:00:00Z').getUTCMonth();
 
+            const code = String(row.value || '').trim();
             if (checkUe50InMonth(pid, month, ue50Input, personnel)) continue; // Ü50 in diesem Monat ausschließen
 
             const p = personnelById[pid];
@@ -236,8 +237,6 @@ export function computeWeightedPresence(
             if (autoUe50Enabled && p?.birthDate && isTurnedFiftyOnDate(p.birthDate, iso)) {
                 continue;
             }
-
-            const code = String(row.value || '').trim();
             if (!code) continue;
             if ((auswertungByType[code] || 'off') === 'off') continue;
             ensure(pid)[month] += 1;
