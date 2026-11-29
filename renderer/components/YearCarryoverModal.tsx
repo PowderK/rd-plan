@@ -276,7 +276,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                             <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>Ist ({prevYear})</th>
                                             <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>Soll ({prevYear})</th>
                                             <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>Übertrag Gesamt</th>
-                                            <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>☀️ Tag / 🌙 Nacht</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>☀️ Tag / 🌙 Nacht Überhang</th>
                                             {includeWeekend && (
                                                 <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>🏖️ WE-Übertrag</th>
                                             )}
@@ -302,7 +302,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                                             <strong>{c.prevIst}</strong> <small style={{ color: '#64748b' }}>({c.prevIstTag}T / {c.prevIstNacht}N)</small>
                                                         </td>
                                                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                                                            <strong>{c.effectiveSoll}</strong> <small style={{ color: '#64748b' }}>({c.targetTag}T / {c.targetNacht}N)</small>
+                                                            <strong>{c.effectiveSoll}</strong>
                                                         </td>
                                                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                                                             {c.finalRest > 0 ? (
@@ -322,11 +322,11 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                                                             {c.finalRestTag > 0 ? (
                                                                 <span style={{ fontWeight: 600, color: '#d97706', background: '#fef3c7', padding: '2px 8px', borderRadius: 4 }}>
-                                                                    ☀️ +{c.finalRestTag} (Tag-Überhang)
+                                                                    ☀️ +{c.finalRestTag} Tag
                                                                 </span>
                                                             ) : c.finalRestNacht > 0 ? (
                                                                 <span style={{ fontWeight: 600, color: '#2563eb', background: '#eff6ff', padding: '2px 8px', borderRadius: 4 }}>
-                                                                    🌙 +{c.finalRestNacht} (Nacht-Überhang)
+                                                                    🌙 +{c.finalRestNacht} Nacht
                                                                 </span>
                                                             ) : (
                                                                 <span style={{ color: '#64748b' }}>

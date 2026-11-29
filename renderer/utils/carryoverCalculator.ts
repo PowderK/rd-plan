@@ -361,8 +361,6 @@ export async function calculateYearEndCarryovers(
                     isShift = true;
                     isTag = true;
                     isNacht = w === 2;
-                    tagCntY += 1;
-                    if (isNacht) nachtCntY += 1;
                 }
 
                 if (isShift) {
@@ -396,7 +394,6 @@ export async function calculateYearEndCarryovers(
                 const t = String(cell?.type || '');
                 if (t.startsWith('itw_row_')) {
                     sumDriven += 1;
-                    tagCntY += 1;
                     personDrivenShifts.push({ date: iso, isTag: true, isNacht: false });
 
                     const dow = new Date(iso).getDay();
