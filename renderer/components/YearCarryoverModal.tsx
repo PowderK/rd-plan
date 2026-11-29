@@ -320,19 +320,19 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                                             )}
                                                         </td>
                                                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                                                            <span style={{
-                                                                fontWeight: 600,
-                                                                color: c.finalRestTag > 0 ? '#16a34a' : (c.finalRestTag < 0 ? '#dc2626' : '#64748b')
-                                                            }}>
-                                                                ☀️ {c.finalRestTag > 0 ? `+${c.finalRestTag}` : c.finalRestTag}
-                                                            </span>
-                                                            {' / '}
-                                                            <span style={{
-                                                                fontWeight: 600,
-                                                                color: c.finalRestNacht > 0 ? '#16a34a' : (c.finalRestNacht < 0 ? '#dc2626' : '#64748b')
-                                                            }}>
-                                                                🌙 {c.finalRestNacht > 0 ? `+${c.finalRestNacht}` : c.finalRestNacht}
-                                                            </span>
+                                                            {c.finalRestTag > 0 ? (
+                                                                <span style={{ fontWeight: 600, color: '#d97706', background: '#fef3c7', padding: '2px 8px', borderRadius: 4 }}>
+                                                                    ☀️ +{c.finalRestTag} (Tag-Überhang)
+                                                                </span>
+                                                            ) : c.finalRestNacht > 0 ? (
+                                                                <span style={{ fontWeight: 600, color: '#2563eb', background: '#eff6ff', padding: '2px 8px', borderRadius: 4 }}>
+                                                                    🌙 +{c.finalRestNacht} (Nacht-Überhang)
+                                                                </span>
+                                                            ) : (
+                                                                <span style={{ color: '#64748b' }}>
+                                                                    ⚖️ Ausgeglichen
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         {includeWeekend && (
                                                             <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600, color: '#0369a1' }}>
@@ -340,9 +340,13 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                                             </td>
                                                         )}
                                                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                                                            {c.remainingOldTotal > 0 ? (
-                                                                <span style={{ color: '#0284c7', fontWeight: 600 }} title={`☀️ ${c.remainingOldTag} Tag / 🌙 ${c.remainingOldNacht} Nacht`}>
-                                                                    ☀️ {c.remainingOldTag} / 🌙 {c.remainingOldNacht}
+                                                            {c.remainingOldTag > 0 ? (
+                                                                <span style={{ color: '#d97706', fontWeight: 600, background: '#fef3c7', padding: '2px 8px', borderRadius: 4 }}>
+                                                                    ☀️ {c.remainingOldTag} Tag
+                                                                </span>
+                                                            ) : c.remainingOldNacht > 0 ? (
+                                                                <span style={{ color: '#2563eb', fontWeight: 600, background: '#eff6ff', padding: '2px 8px', borderRadius: 4 }}>
+                                                                    🌙 {c.remainingOldNacht} Nacht
                                                                 </span>
                                                             ) : (
                                                                 <span style={{ color: '#94a3b8' }}>–</span>

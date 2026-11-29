@@ -531,9 +531,14 @@ const EditPerson: React.FC = () => {
           setSort(person.sort ?? 0);
           setPersonnelNumber(person.personnelNumber || '');
           setRoleId(person.roleId || null);
-          setOldRtwShifts(person.old_rtw_shifts || 0);
-          setOldRtwShiftsTag(person.old_rtw_shifts_tag || 0);
-          setOldRtwShiftsNacht(person.old_rtw_shifts_nacht || 0);
+          const rawTag = Number(person.old_rtw_shifts_tag) || 0;
+          const rawNacht = Number(person.old_rtw_shifts_nacht) || 0;
+          const oldDiff = rawTag - rawNacht;
+          const normTag = oldDiff > 0 ? oldDiff : 0;
+          const normNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
+          setOldRtwShifts(normTag + normNacht);
+          setOldRtwShiftsTag(normTag);
+          setOldRtwShiftsNacht(normNacht);
           setActive(person.active !== 0 && person.active !== false);
         } else {
           // console.error('Person not found for ID:', id);
@@ -589,11 +594,14 @@ const EditPerson: React.FC = () => {
                   const y = Number(c.year);
                   if (!seenYears.has(y)) {
                     seenYears.add(y);
+                    const rawCtag = Number(c.carryover_tag) || 0;
+                    const rawCnacht = Number(c.carryover_nacht) || 0;
+                    const cDiff = rawCtag - rawCnacht;
                     uniqueCols.push({
                       year: y,
                       carryover_shifts: Number(c.carryover_shifts) || 0,
-                      carryover_tag: Number(c.carryover_tag) || 0,
-                      carryover_nacht: Number(c.carryover_nacht) || 0,
+                      carryover_tag: cDiff > 0 ? cDiff : 0,
+                      carryover_nacht: cDiff < 0 ? Math.abs(cDiff) : 0,
                       carryover_weekend: Number(c.carryover_weekend) || 0,
                       note: c.note || ''
                     });
@@ -1384,7 +1392,16 @@ const EditPerson: React.FC = () => {
                       <input
                         type="number"
                         value={oldRtwShiftsTag === 0 ? '' : oldRtwShiftsTag}
-                        onChange={e => setOldRtwShiftsTag(e.target.value === '' ? 0 : Number(e.target.value))}
+                        onChange={e => {
+                          const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
+                          setOldRtwShiftsTag(val);
+                          if (val > 0) {
+                            setOldRtwShiftsNacht(0);
+                            setOldRtwShifts(val);
+                          } else {
+                            setOldRtwShifts(oldRtwShiftsNacht);
+                          }
+                        }}
                         min="0"
                         placeholder="0"
                         style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
@@ -1397,7 +1414,16 @@ const EditPerson: React.FC = () => {
                       <input
                         type="number"
                         value={oldRtwShiftsNacht === 0 ? '' : oldRtwShiftsNacht}
-                        onChange={e => setOldRtwShiftsNacht(e.target.value === '' ? 0 : Number(e.target.value))}
+                        onChange={e => {
+                          const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
+                          setOldRtwShiftsNacht(val);
+                          if (val > 0) {
+                            setOldRtwShiftsTag(0);
+                            setOldRtwShifts(val);
+                          } else {
+                            setOldRtwShifts(oldRtwShiftsTag);
+                          }
+                        }}
                         min="0"
                         placeholder="0"
                         style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
@@ -1405,12 +1431,15 @@ const EditPerson: React.FC = () => {
                     </div>
                     <div>
                       <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
-                        Gesamt Altschichten:
+                        Überhang Altschichten:
                       </label>
                       <div style={{ padding: '6px 10px', background: '#dcfce7', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, fontWeight: 700, color: '#166534', textAlign: 'center' }}>
-                        {oldRtwShiftsTag + oldRtwShiftsNacht} Schichten
+                        {oldRtwShiftsTag > 0 ? `☀️ ${oldRtwShiftsTag} Tag` : oldRtwShiftsNacht > 0 ? `🌙 ${oldRtwShiftsNacht} Nacht` : '⚖️ Ausgeglichen (0)'}
                       </div>
                     </div>
+                  </div>
+                  <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>
+                    ℹ️ Es kann nur ein Überhang an Tag- ODER Nachtschichten erfasst werden (oder 0 = ausgeglichen).
                   </div>
                 </div>
               ) : (
@@ -1470,7 +1499,7 @@ const EditPerson: React.FC = () => {
                       {/* 1. Zeile: Tagschichten */}
                       <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '8px 12px', fontWeight: 500, color: '#334155', borderRight: '1px solid #e2e8f0' }}>
-                          ☀️ Tagschichten
+                          ☀️ Tagschichten (Überhang)
                         </td>
                         {carryoverColumns.map((col, idx) => (
                           <td key={col.year} style={{ padding: '6px 12px', borderRight: '1px solid #e2e8f0', background: '#f0f9ff' }}>
@@ -1478,12 +1507,12 @@ const EditPerson: React.FC = () => {
                               type="number"
                               value={col.carryover_tag === 0 ? '' : col.carryover_tag}
                               onChange={e => {
-                                const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
                                 const updated = [...carryoverColumns];
                                 updated[idx] = {
                                   ...updated[idx],
                                   carryover_tag: val,
-                                  carryover_shifts: val + updated[idx].carryover_nacht
+                                  carryover_nacht: val > 0 ? 0 : updated[idx].carryover_nacht
                                 };
                                 setCarryoverColumns(updated);
                               }}
@@ -1497,7 +1526,7 @@ const EditPerson: React.FC = () => {
                       {/* 2. Zeile: Nachtschichten */}
                       <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '8px 12px', fontWeight: 500, color: '#334155', borderRight: '1px solid #e2e8f0' }}>
-                          🌙 Nachtschichten
+                          🌙 Nachtschichten (Überhang)
                         </td>
                         {carryoverColumns.map((col, idx) => (
                           <td key={col.year} style={{ padding: '6px 12px', borderRight: '1px solid #e2e8f0', background: '#f0f9ff' }}>
@@ -1505,12 +1534,12 @@ const EditPerson: React.FC = () => {
                               type="number"
                               value={col.carryover_nacht === 0 ? '' : col.carryover_nacht}
                               onChange={e => {
-                                const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
                                 const updated = [...carryoverColumns];
                                 updated[idx] = {
                                   ...updated[idx],
                                   carryover_nacht: val,
-                                  carryover_shifts: updated[idx].carryover_tag + val
+                                  carryover_tag: val > 0 ? 0 : updated[idx].carryover_tag
                                 };
                                 setCarryoverColumns(updated);
                               }}

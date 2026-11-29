@@ -420,9 +420,12 @@ async function main() {
     shifts.push({ date: '2026-02-06', isTag: false, isNacht: true }); // absolves Nacht #2 (all Nacht done)
     shifts.push({ date: '2026-02-07', isTag: false, isNacht: true }); // extra Nacht -> all done
 
-    // Replicate calcOldRtwShiftProgress inline test
-    let openTag = 3;
-    let openNacht = 2;
+    // Replicate calcOldRtwShiftProgress inline test (Überhang-Regel: es geht nur Tag ODER Nacht bzw. ausgeglichen)
+    const testRawTag = 3;
+    const testRawNacht = 2;
+    const diff = testRawTag - testRawNacht;
+    let openTag = diff > 0 ? diff : 0;
+    let openNacht = diff < 0 ? Math.abs(diff) : 0;
     let absolvedTag = 0;
     let absolvedNacht = 0;
     let addedToSoll = 0;
@@ -437,7 +440,7 @@ async function main() {
             addedToSoll++;
         }
     });
-    check('Alte RTW-Schichten: Tag/Nacht Anrechnung greift erst nach Soll-Erfüllung', addedToSoll === 5 && absolvedTag === 3 && absolvedNacht === 2 && openTag === 0 && openNacht === 0);
+    check('Alte RTW-Schichten: Überhang-Regel (nur Tag oder Nacht) greift erst nach Soll-Erfüllung', addedToSoll === 1 && absolvedTag === 1 && absolvedNacht === 0 && openTag === 0 && openNacht === 0);
 
     // Check 6: Ü50 und LPAL erhalten keinen Jahresübertrag
     const ue50OrLpalIds = new Set(personnel.filter(p => p.ue50 || p.ue50Monthly.some(Boolean)).map(p => p.id));
