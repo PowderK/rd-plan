@@ -484,7 +484,6 @@ const EditPerson: React.FC = () => {
   const [showYearCarryoverFeature, setShowYearCarryoverFeature] = useState(false);
   const [carryoverColumns, setCarryoverColumns] = useState<CarryoverColumn[]>([]);
   const [deletedCarryoverYears, setDeletedCarryoverYears] = useState<number[]>([]);
-  const [newCarryoverYear, setNewCarryoverYear] = useState<number>(new Date().getFullYear());
   const [showShiftTransferFeature, setShowShiftTransferFeature] = useState(false);
   const [showShiftTransferManager, setShowShiftTransferManager] = useState(false);
   // Alte Qualifikations-States entfernt - jetzt über Qualifikationsperioden verwaltet
@@ -602,15 +601,7 @@ const EditPerson: React.FC = () => {
                 }
                 setCarryoverColumns(uniqueCols.sort((a, b) => a.year - b.year));
               } else {
-                const curYear = new Date().getFullYear();
-                setCarryoverColumns([{
-                  year: curYear,
-                  carryover_shifts: 0,
-                  carryover_tag: 0,
-                  carryover_nacht: 0,
-                  carryover_weekend: 0,
-                  note: ''
-                }]);
+                setCarryoverColumns([]);
               }
             } catch (err) {
               console.warn('Failed to load carryovers for person:', err);
@@ -646,22 +637,6 @@ const EditPerson: React.FC = () => {
       }
     })();
   }, [id]);
-
-  const addYearColumn = () => {
-    if (carryoverColumns.some(c => c.year === newCarryoverYear)) {
-      alert(`Eine Übernahme für das Jahr ${newCarryoverYear} existiert bereits.`);
-      return;
-    }
-    setCarryoverColumns([...carryoverColumns, {
-      year: newCarryoverYear,
-      carryover_shifts: 0,
-      carryover_tag: 0,
-      carryover_nacht: 0,
-      carryover_weekend: 0,
-      note: ''
-    }].sort((a, b) => a.year - b.year));
-    setNewCarryoverYear(newCarryoverYear + 1);
-  };
 
   const removeYearColumn = (y: number) => {
     if (window.confirm(`Übernahme für das Jahr ${y} wirklich entfernen?`)) {
@@ -1472,8 +1447,8 @@ const EditPerson: React.FC = () => {
               </div>
 
               {carryoverColumns.length === 0 ? (
-                <div style={{ padding: 16, textAlign: 'center', color: '#94a3b8', border: '1px dashed #cbd5e1', borderRadius: 6, marginBottom: 12 }}>
-                  Keine Jahresübernahmen hinterlegt.
+                <div style={{ padding: 16, textAlign: 'center', color: '#64748b', background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 6, marginBottom: 12, fontSize: 13 }}>
+                  Keine Jahresübernahmen hinterlegt. Die Übernahme aus dem Vorjahr erfolgt in den Einstellungen (Vorplanungsdateien) des Dienstplans.
                 </div>
               ) : (
                 <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 6, marginBottom: 12 }}>
@@ -1635,24 +1610,6 @@ const EditPerson: React.FC = () => {
                   </table>
                 </div>
               )}
-
-              {/* Neue Übernahme anlegen */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                <span style={{ fontSize: 13, color: '#334155', fontWeight: 500 }}>Weiteres Planungsjahr hinzufügen:</span>
-                <input
-                  type="number"
-                  value={newCarryoverYear}
-                  onChange={e => setNewCarryoverYear(Number(e.target.value))}
-                  style={{ width: 80, padding: '4px 8px', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: 13 }}
-                />
-                <button
-                  type="button"
-                  onClick={addYearColumn}
-                  style={{ padding: '5px 12px', background: '#0284c7', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, fontWeight: 500 }}
-                >
-                  + Spalte für {newCarryoverYear} anlegen
-                </button>
-              </div>
 
               <div style={{ marginTop: 10, padding: '8px 12px', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 6, fontSize: 12, color: '#0369a1' }}>
                 <strong>Saldo-Hinweis:</strong> Positiv = Guthaben, Negativ = Rückstand. Fließt in das Jahressaldo, die Tag/Nacht-Balance und das Wochenendkonto ein.
