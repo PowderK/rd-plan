@@ -168,6 +168,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   // Feature toggles
   const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
   const [showYearCarryoverModal, setShowYearCarryoverModal] = useState(false);
+  const [carryoverTargetYear, setCarryoverTargetYear] = useState<number | null>(null);
+  const [availableVorjahre, setAvailableVorjahre] = useState<Set<number>>(new Set());
   const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
   const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
   const [featureShiftTransfers, setFeatureShiftTransfers] = useState(false);
@@ -732,6 +734,30 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       }
     }
   }, [selectedDepartment, yearPlannings, selectedYearPlanningIndex]);
+
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      const yearsToCheck = yearPlannings
+        .filter(yp => (yp.department || '1. Abteilung') === selectedDepartment)
+        .map(yp => yp.year - 1);
+      const withData = new Set<number>();
+      for (const y of yearsToCheck) {
+        if (yearPlannings.some(other => other.year === y && (other.department || '1. Abteilung') === selectedDepartment)) {
+          withData.add(y);
+          continue;
+        }
+        try {
+          const roster = await (window as any).api?.getDutyRoster?.(y, selectedDepartment);
+          if (Array.isArray(roster) && roster.length > 0) {
+            withData.add(y);
+          }
+        } catch { }
+      }
+      if (isMounted) setAvailableVorjahre(withData);
+    })();
+    return () => { isMounted = false; };
+  }, [yearPlannings, selectedDepartment]);
 
   useEffect(() => {
     if (selectedItwPatternIndex != null && selectedItwPatternIndex >= itwPatternSeqs.length) {
@@ -1697,6 +1723,31 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                           >
                             Jahr importieren
                           </button>
+                          {featureYearCarryover && (availableVorjahre.has(yp.year - 1) || yearPlannings.some(other => other.year === yp.year - 1 && (other.department || '1. Abteilung') === selectedDepartment)) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCarryoverTargetYear(yp.year);
+                                setShowYearCarryoverModal(true);
+                              }}
+                              style={{
+                                padding: '4px 10px',
+                                fontSize: 12,
+                                background: '#16a34a',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4
+                              }}
+                              title={`Schichtübernahme aus Vorjahr (${yp.year - 1}) in das Planungsjahr ${yp.year} durchführen`}
+                            >
+                              🔄 Schichtübernahme aus {yp.year - 1}
+                            </button>
+                          )}
                         </>
                       ) : (
                         <>
@@ -2171,95 +2222,65 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
-                <input
-                  type="checkbox"
-                  id="featureYearCarryover"
-                  checked={featureYearCarryover}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setFeatureYearCarryover(checked);
-                    if (!checked) setFeatureOldRtwCalc(false);
-                  }}
-                  style={{ marginTop: 2 }}
-                />
-                <label htmlFor="featureYearCarryover" style={{ cursor: 'pointer', margin: 0 }}>
-                  <strong>Jahresübertrag aktivieren (Kein Nullen zum Jahresende)</strong>
-                  <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
-                    Schichtguthaben (Überschuss) bzw. noch zu fahrende Schichten (Rückstände) werden am Jahresende nicht auf 0 zurückgesetzt, sondern in das Folgejahr übernommen.
-                  </div>
-                </label>
-              </div>
-
-              {featureYearCarryover && (
-                <div style={{ marginLeft: 36, padding: '10px 14px', background: '#f0fdf4', borderRadius: 6, border: '1px solid #bbf7d0', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ fontWeight: 600, color: '#166534', fontSize: '0.9em' }}>
-                    1-Klick-Jahresübertrag ({selectedDepartment})
-                  </div>
-                  <div style={{ fontSize: '0.85em', color: '#15803d' }}>
-                    Überträgt die finalen Jahressalden (Guthaben & noch zu fahrende Schichten) aller Mitarbeiter der Abteilung aus dem Vorjahr ({year - 1}) in das Planungsjahr {year}.
-                  </div>
-                  <div style={{ marginTop: 4 }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowYearCarryoverModal(true)}
-                      style={{
-                        padding: '6px 12px',
-                        background: '#16a34a',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: 4,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        fontSize: '0.85em',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6
-                      }}
-                    >
-                      🔄 Jahresübertrag aus Vorjahr ({year - 1}) übernehmen
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
-                <input
-                  type="checkbox"
-                  id="featureOldRtwShifts"
-                  checked={featureOldRtwShifts}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setFeatureOldRtwShifts(checked);
-                    if (!checked) setFeatureOldRtwCalc(false);
-                  }}
-                  style={{ marginTop: 2 }}
-                />
-                <label htmlFor="featureOldRtwShifts" style={{ cursor: 'pointer', margin: 0 }}>
-                  <strong>Alte RTW-Schichten Tracking aktivieren</strong>
-                  <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
-                    Ermöglicht die Erfassung von Schichten aus einem Altsystem in den Personaleinstellungen und zeigt diese im Dienstplan an.
-                  </div>
-                </label>
-              </div>
-
-              {featureOldRtwShifts && featureYearCarryover && (
-                <div style={{ marginLeft: 36, display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start', padding: '8px 12px', background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+              {/* Feature: Jahresübertrag */}
+              <div style={{ padding: '12px 16px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
                   <input
                     type="checkbox"
-                    id="featureOldRtwCalc"
-                    checked={featureOldRtwCalc}
-                    onChange={(e) => setFeatureOldRtwCalc(e.target.checked)}
+                    id="featureYearCarryover"
+                    checked={featureYearCarryover}
+                    onChange={(e) => setFeatureYearCarryover(e.target.checked)}
                     style={{ marginTop: 2 }}
                   />
-                  <label htmlFor="featureOldRtwCalc" style={{ cursor: 'pointer', margin: 0 }}>
-                    <strong>Alte RTW-Schichten in Berechnung einbeziehen</strong>
-                    <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
-                      Noch zu fahrende Schichten aus dem Altsystem (nach Tag- und Nachtschichten getrennt) werden bei Erfüllung des berechneten Jahressolls sukzessive auf das Soll addiert, bis alle Altschichten abgeleistet wurden.
+                  <label htmlFor="featureYearCarryover" style={{ cursor: 'pointer', margin: 0 }}>
+                    <strong style={{ fontSize: '0.95em', color: '#0f172a' }}>Jahresübertrag aktivieren (Kein Nullen zum Jahresende)</strong>
+                    <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 3 }}>
+                      Fortlaufende Schichtübernahme: Schichtguthaben (Überschuss) bzw. noch zu fahrende Schichten (Rückstände) werden am Jahresende nicht auf 0 zurückgesetzt, sondern in das Folgejahr übernommen. Die Übernahme kann direkt bei den Vorplanungsdateien per 1-Klick ausgeführt werden.
                     </div>
                   </label>
                 </div>
-              )}
+              </div>
+
+              {/* Feature: Alte RTW-Schichten */}
+              <div style={{ padding: '12px 16px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
+                  <input
+                    type="checkbox"
+                    id="featureOldRtwShifts"
+                    checked={featureOldRtwShifts}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setFeatureOldRtwShifts(checked);
+                      if (!checked) setFeatureOldRtwCalc(false);
+                    }}
+                    style={{ marginTop: 2 }}
+                  />
+                  <label htmlFor="featureOldRtwShifts" style={{ cursor: 'pointer', margin: 0 }}>
+                    <strong style={{ fontSize: '0.95em', color: '#0f172a' }}>Alte RTW-Schichten Tracking aktivieren</strong>
+                    <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 3 }}>
+                      Einmalige Altsystem-Übernahme: Ermöglicht die Erfassung noch zu fahrender Schichten aus einem Altsystem in den Personaleinstellungen und zeigt diese im Dienstplan an.
+                    </div>
+                  </label>
+                </div>
+
+                {featureOldRtwShifts && (
+                  <div style={{ marginLeft: 36, display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start', padding: '10px 12px', background: '#ffffff', borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                    <input
+                      type="checkbox"
+                      id="featureOldRtwCalc"
+                      checked={featureOldRtwCalc}
+                      onChange={(e) => setFeatureOldRtwCalc(e.target.checked)}
+                      style={{ marginTop: 2 }}
+                    />
+                    <label htmlFor="featureOldRtwCalc" style={{ cursor: 'pointer', margin: 0 }}>
+                      <strong style={{ fontSize: '0.9em', color: '#1e293b' }}>Alte RTW-Schichten in Berechnung einbeziehen</strong>
+                      <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 2 }}>
+                        Noch zu fahrende Schichten aus dem Altsystem (nach Tag- und Nachtschichten getrennt) werden bei Erfüllung des berechneten Jahressolls sukzessive auf das Soll addiert, bis alle Altschichten abgeleistet wurden.
+                      </div>
+                    </label>
+                  </div>
+                )}
+              </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
                 <input
@@ -3701,9 +3722,12 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
         {/* 1-Klick Jahresübertrag Modal */}
         <YearCarryoverModal
           isOpen={showYearCarryoverModal}
-          onClose={() => setShowYearCarryoverModal(false)}
-          prevYear={year - 1}
-          targetYear={year}
+          onClose={() => {
+            setShowYearCarryoverModal(false);
+            setCarryoverTargetYear(null);
+          }}
+          prevYear={(carryoverTargetYear || year) - 1}
+          targetYear={carryoverTargetYear || year}
           departmentName={selectedDepartment}
         />
     </div>

@@ -453,9 +453,20 @@ const DepartmentPeriodForm: React.FC<DepartmentPeriodFormProps> = ({ onSave, onC
   );
 };
 
+interface CarryoverColumn {
+  year: number;
+  carryover_shifts: number;
+  carryover_tag: number;
+  carryover_nacht: number;
+  carryover_weekend: number;
+  note: string;
+}
+
 const EditPerson: React.FC = () => {
-  // ID aus URL-Query lesen
-  const id = Number(new URLSearchParams(window.location.search).get('id'));
+  // ID und Tab aus URL-Query lesen
+  const urlParams = new URLSearchParams(window.location.search);
+  const id = Number(urlParams.get('id'));
+  const initialTabParam = urlParams.get('tab');
   const [name, setName] = useState('');
   const [vorname, setVorname] = useState('');
   const [birthDate, setBirthDate] = useState('');
@@ -471,10 +482,9 @@ const EditPerson: React.FC = () => {
   const [showOldRtwShiftsFeature, setShowOldRtwShiftsFeature] = useState(false);
   const [showOldRtwCalcFeature, setShowOldRtwCalcFeature] = useState(false);
   const [showYearCarryoverFeature, setShowYearCarryoverFeature] = useState(false);
-  const [yearCarryoverShifts, setYearCarryoverShifts] = useState<number>(0);
-  const [yearCarryoverTag, setYearCarryoverTag] = useState<number>(0);
-  const [yearCarryoverNacht, setYearCarryoverNacht] = useState<number>(0);
-  const [yearCarryoverWeekend, setYearCarryoverWeekend] = useState<number>(0);
+  const [carryoverColumns, setCarryoverColumns] = useState<CarryoverColumn[]>([]);
+  const [deletedCarryoverYears, setDeletedCarryoverYears] = useState<number[]>([]);
+  const [newCarryoverYear, setNewCarryoverYear] = useState<number>(new Date().getFullYear());
   const [showShiftTransferFeature, setShowShiftTransferFeature] = useState(false);
   const [showShiftTransferManager, setShowShiftTransferManager] = useState(false);
   // Alte Qualifikations-States entfernt - jetzt über Qualifikationsperioden verwaltet
@@ -488,7 +498,9 @@ const EditPerson: React.FC = () => {
   const [showAddActivePeriod, setShowAddActivePeriod] = useState(false);
 
   const [active, setActive] = useState(true);
-  const [activeTab, setActiveTab] = useState<'stammdaten' | 'qualifikationen' | 'zeitraeume' | 'abteilungen'>('stammdaten');
+  const [activeTab, setActiveTab] = useState<'stammdaten' | 'qualifikationen' | 'zeitraeume' | 'abteilungen' | 'uebernahmen'>(
+    initialTabParam === 'uebernahmen' ? 'uebernahmen' : 'stammdaten'
+  );
 
   // Department Periods State
   const [departmentPeriods, setDepartmentPeriods] = useState<any[]>([]);
@@ -569,15 +581,39 @@ const EditPerson: React.FC = () => {
           const carryFeat = await (window as any).api.getSetting(`feature_year_carryover_${currentDept}`);
           setShowYearCarryoverFeature(carryFeat === 'true' || carryFeat === true);
           if (carryFeat === 'true' || carryFeat === true) {
-            const carryovers = await (window as any).api.getYearCarryovers?.(new Date().getFullYear());
-            if (Array.isArray(carryovers)) {
-              const row = carryovers.find((c: any) => c.person_id === id);
-              if (row) {
-                setYearCarryoverShifts(Number(row.carryover_shifts) || 0);
-                setYearCarryoverTag(Number(row.carryover_tag) || 0);
-                setYearCarryoverNacht(Number(row.carryover_nacht) || 0);
-                setYearCarryoverWeekend(Number(row.carryover_weekend) || 0);
+            try {
+              const list = await (window as any).api?.getYearCarryoversForPerson?.(id);
+              if (Array.isArray(list) && list.length > 0) {
+                const seenYears = new Set<number>();
+                const uniqueCols: CarryoverColumn[] = [];
+                for (const c of list) {
+                  const y = Number(c.year);
+                  if (!seenYears.has(y)) {
+                    seenYears.add(y);
+                    uniqueCols.push({
+                      year: y,
+                      carryover_shifts: Number(c.carryover_shifts) || 0,
+                      carryover_tag: Number(c.carryover_tag) || 0,
+                      carryover_nacht: Number(c.carryover_nacht) || 0,
+                      carryover_weekend: Number(c.carryover_weekend) || 0,
+                      note: c.note || ''
+                    });
+                  }
+                }
+                setCarryoverColumns(uniqueCols.sort((a, b) => a.year - b.year));
+              } else {
+                const curYear = new Date().getFullYear();
+                setCarryoverColumns([{
+                  year: curYear,
+                  carryover_shifts: 0,
+                  carryover_tag: 0,
+                  carryover_nacht: 0,
+                  carryover_weekend: 0,
+                  note: ''
+                }]);
               }
+            } catch (err) {
+              console.warn('Failed to load carryovers for person:', err);
             }
           }
         } catch (error) {
@@ -611,6 +647,29 @@ const EditPerson: React.FC = () => {
     })();
   }, [id]);
 
+  const addYearColumn = () => {
+    if (carryoverColumns.some(c => c.year === newCarryoverYear)) {
+      alert(`Eine Übernahme für das Jahr ${newCarryoverYear} existiert bereits.`);
+      return;
+    }
+    setCarryoverColumns([...carryoverColumns, {
+      year: newCarryoverYear,
+      carryover_shifts: 0,
+      carryover_tag: 0,
+      carryover_nacht: 0,
+      carryover_weekend: 0,
+      note: ''
+    }].sort((a, b) => a.year - b.year));
+    setNewCarryoverYear(newCarryoverYear + 1);
+  };
+
+  const removeYearColumn = (y: number) => {
+    if (window.confirm(`Übernahme für das Jahr ${y} wirklich entfernen?`)) {
+      setCarryoverColumns(carryoverColumns.filter(c => c.year !== y));
+      setDeletedCarryoverYears(prev => [...prev, y]);
+    }
+  };
+
   const handleSave = async () => {
     if (!personnelNumber.trim()) {
       alert('Bitte eine Personalnummer eingeben.');
@@ -640,7 +699,20 @@ const EditPerson: React.FC = () => {
         oldRtwShiftsNacht
       });
       if (showYearCarryoverFeature && (window as any).api?.setYearCarryover) {
-        await (window as any).api.setYearCarryover(id, new Date().getFullYear(), yearCarryoverShifts, yearCarryoverTag, yearCarryoverNacht, '', yearCarryoverWeekend);
+        for (const col of carryoverColumns) {
+          await (window as any).api.setYearCarryover(
+            id,
+            col.year,
+            col.carryover_shifts,
+            col.carryover_tag,
+            col.carryover_nacht,
+            col.note || '',
+            col.carryover_weekend
+          );
+        }
+        for (const delYear of deletedCarryoverYears) {
+          await (window as any).api.deleteYearCarryover?.(id, delYear);
+        }
       }
       if (window.opener) window.opener.postMessage('personnel-updated', '*');
       window.close();
@@ -911,6 +983,22 @@ const EditPerson: React.FC = () => {
         >
           Abteilungen
         </button>
+        {(showOldRtwShiftsFeature || showYearCarryoverFeature || showShiftTransferFeature) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('uebernahmen')}
+            style={{
+              padding: '8px 16px',
+              border: 'none',
+              borderBottom: activeTab === 'uebernahmen' ? '3px solid #0d6efd' : '3px solid transparent',
+              background: activeTab === 'uebernahmen' ? '#f8f9fa' : 'transparent',
+              fontWeight: activeTab === 'uebernahmen' ? 600 : 400,
+              cursor: 'pointer'
+            }}
+          >
+            Übernahmen
+          </button>
+        )}
       </div>
 
       {activeTab === 'stammdaten' && (
@@ -979,127 +1067,6 @@ const EditPerson: React.FC = () => {
           );
         })()}
       </div>
-
-      {showOldRtwShiftsFeature && (
-        <div style={{ marginBottom: 16, padding: 12, border: '1px solid #dee2e6', borderRadius: 8, background: '#f8f9fa' }}>
-          <label style={{ display: 'block', marginBottom: 6, fontWeight: 600 }}>
-            Alte RTW-Schichten (aus Altsystem)
-          </label>
-          {showOldRtwCalcFeature ? (
-            <div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
-                <div>
-                  <label style={{ fontSize: '13px', display: 'block', marginBottom: 4 }}>☀️ Noch zu fahrende Tagschichten:</label>
-                  <input
-                    type="number"
-                    value={oldRtwShiftsTag === 0 ? '' : oldRtwShiftsTag}
-                    onChange={e => setOldRtwShiftsTag(e.target.value === '' ? 0 : Number(e.target.value))}
-                    min="0"
-                    placeholder="0"
-                    style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '13px', display: 'block', marginBottom: 4 }}>🌙 Noch zu fahrende Nachtschichten:</label>
-                  <input
-                    type="number"
-                    value={oldRtwShiftsNacht === 0 ? '' : oldRtwShiftsNacht}
-                    onChange={e => setOldRtwShiftsNacht(e.target.value === '' ? 0 : Number(e.target.value))}
-                    min="0"
-                    placeholder="0"
-                    style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' }}
-                  />
-                </div>
-              </div>
-              <div style={{ fontSize: '0.85em', color: '#475569', marginTop: 4 }}>
-                Gesamt: <strong>{oldRtwShiftsTag + oldRtwShiftsNacht}</strong> Schichten. Sobald das berechnete Jahressoll im laufenden Jahr erfüllt ist, werden diese noch zu fahrenden Schichten sukzessive auf das Soll addiert, bis alle Altschichten abgeleistet wurden.
-              </div>
-            </div>
-          ) : (
-            <>
-              <input
-                type="number"
-                value={oldRtwShifts === 0 ? '' : oldRtwShifts}
-                onChange={(e) => setOldRtwShifts(e.target.value === '' ? 0 : Number(e.target.value))}
-                min="0"
-                style={{ width: '100%', maxWidth: 280, padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
-              />
-              <div style={{ fontSize: '0.85em', color: '#666', marginTop: 4 }}>
-                Dieser Wert wird im Dienstplan angezeigt, aber <strong>nicht</strong> zur aktuellen Ist-Berechnung addiert.
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {showYearCarryoverFeature && (
-        <div style={{ marginBottom: 16, padding: 12, border: '1px solid #cbd5e1', borderRadius: 8, background: '#f1f5f9' }}>
-          <label style={{ display: 'block', marginBottom: 6, fontWeight: 600 }}>
-            Jahresübertrag ({new Date().getFullYear()})
-          </label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, alignItems: 'center' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 11, color: '#475569', marginBottom: 3 }}>Gesamt (Schichten)</label>
-              <input
-                type="number"
-                value={yearCarryoverShifts === 0 ? '' : yearCarryoverShifts}
-                onChange={(e) => setYearCarryoverShifts(e.target.value === '' ? 0 : Number(e.target.value))}
-                placeholder="0"
-                style={{ width: '100%', padding: '6px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '13px' }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 11, color: '#475569', marginBottom: 3 }}>☀️ Tagschichten</label>
-              <input
-                type="number"
-                value={yearCarryoverTag === 0 ? '' : yearCarryoverTag}
-                onChange={(e) => setYearCarryoverTag(e.target.value === '' ? 0 : Number(e.target.value))}
-                placeholder="0"
-                style={{ width: '100%', padding: '6px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '13px' }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 11, color: '#475569', marginBottom: 3 }}>🌙 Nachtschichten</label>
-              <input
-                type="number"
-                value={yearCarryoverNacht === 0 ? '' : yearCarryoverNacht}
-                onChange={(e) => setYearCarryoverNacht(e.target.value === '' ? 0 : Number(e.target.value))}
-                placeholder="0"
-                style={{ width: '100%', padding: '6px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '13px' }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 11, color: '#475569', marginBottom: 3 }}>🏖️ WE-Schichten</label>
-              <input
-                type="number"
-                value={yearCarryoverWeekend === 0 ? '' : yearCarryoverWeekend}
-                onChange={(e) => setYearCarryoverWeekend(e.target.value === '' ? 0 : Number(e.target.value))}
-                placeholder="0"
-                style={{ width: '100%', padding: '6px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '13px' }}
-              />
-            </div>
-          </div>
-          <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 6 }}>
-            Positiv = Guthaben, Negativ = Rückstand. Diese Werte fließen in das Jahressaldo, die Tag/Nacht-Balance und das Wochenendkonto ein.
-          </div>
-        </div>
-      )}
-
-      {showShiftTransferFeature && (
-        <div style={{ marginBottom: 16, border: '1px solid #dee2e6', borderRadius: 8, padding: 12, background: '#f8f9fa' }}>
-          <h3 style={{ marginTop: 0, marginBottom: 6 }}>Gezielte Schichtübernahmen</h3>
-          <p style={{ marginTop: 0, marginBottom: 8, color: '#666' }}>
-            Neue Übernahmen aus dieser Ansicht setzen automatisch <strong>{name || 'diese Person'}</strong> als Empfänger.
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowShiftTransferManager(true)}
-            style={{ padding: '8px 12px', background: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-          >
-            Übernahmen verwalten
-          </button>
-        </div>
-      )}
 
       <div style={{ marginTop: 8 }}>
         <button
@@ -1396,6 +1363,318 @@ const EditPerson: React.FC = () => {
               title={editingDepartmentPeriod ? "Abteilungszuordnung bearbeiten" : "Abteilung hinzufügen"}
               initialData={editingDepartmentPeriod || undefined}
             />
+          )}
+        </div>
+      )}
+
+      {activeTab === 'uebernahmen' && (
+        <div style={{ padding: '4px 0', display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+          {/* BEREICH 1: ALTE RTW-SCHICHTEN (EINMALIGE ÜBERNAHME AUS ALTSYSTEM) */}
+          {showOldRtwShiftsFeature && (
+            <div style={{ padding: 14, border: '1px solid #bbf7d0', borderRadius: 8, background: '#f0fdf4' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 15, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>📦</span> Alte RTW-Schichten (Einmalige Übernahme aus Altsystem)
+                  </h3>
+                  <div style={{ fontSize: 12, color: '#15803d', marginTop: 3 }}>
+                    Wird einmalig bei der Umstellung aus dem vorherigen System erfasst. Noch zu fahrende Schichten werden bei Erfüllung des berechneten Jahressolls sukzessive auf das Soll addiert.
+                  </div>
+                </div>
+                {(oldRtwShiftsTag > 0 || oldRtwShiftsNacht > 0 || oldRtwShifts > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm('Alte RTW-Schichten für diesen Mitarbeiter auf 0 zurücksetzen?')) {
+                        setOldRtwShifts(0);
+                        setOldRtwShiftsTag(0);
+                        setOldRtwShiftsNacht(0);
+                      }
+                    }}
+                    style={{ padding: '3px 8px', fontSize: 11, background: '#ffffff', border: '1px solid #86efac', borderRadius: 4, cursor: 'pointer', color: '#15803d', flexShrink: 0 }}
+                  >
+                    Auf 0 zurücksetzen
+                  </button>
+                )}
+              </div>
+
+              {showOldRtwCalcFeature ? (
+                <div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, alignItems: 'center' }}>
+                    <div>
+                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
+                        ☀️ Noch zu fahrende Tagschichten:
+                      </label>
+                      <input
+                        type="number"
+                        value={oldRtwShiftsTag === 0 ? '' : oldRtwShiftsTag}
+                        onChange={e => setOldRtwShiftsTag(e.target.value === '' ? 0 : Number(e.target.value))}
+                        min="0"
+                        placeholder="0"
+                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
+                        🌙 Noch zu fahrende Nachtschichten:
+                      </label>
+                      <input
+                        type="number"
+                        value={oldRtwShiftsNacht === 0 ? '' : oldRtwShiftsNacht}
+                        onChange={e => setOldRtwShiftsNacht(e.target.value === '' ? 0 : Number(e.target.value))}
+                        min="0"
+                        placeholder="0"
+                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
+                        Gesamt Altschichten:
+                      </label>
+                      <div style={{ padding: '6px 10px', background: '#dcfce7', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, fontWeight: 700, color: '#166534', textAlign: 'center' }}>
+                        {oldRtwShiftsTag + oldRtwShiftsNacht} Schichten
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <label style={{ fontSize: 13, color: '#166534', fontWeight: 500 }}>
+                    Alte Schichten gesamt:
+                  </label>
+                  <input
+                    type="number"
+                    value={oldRtwShifts === 0 ? '' : oldRtwShifts}
+                    onChange={(e) => setOldRtwShifts(e.target.value === '' ? 0 : Number(e.target.value))}
+                    min="0"
+                    placeholder="0"
+                    style={{ width: 100, padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, background: '#fff' }}
+                  />
+                  <span style={{ fontSize: 12, color: '#15803d' }}>
+                    (Wird im Dienstplan angezeigt, aber nicht zur aktuellen Ist-Berechnung addiert)
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* BEREICH 2: JÄHRLICHE SCHICHTÜBERNAHMEN (JAHRESÜBERTRAG) */}
+          {showYearCarryoverFeature && (
+            <div style={{ padding: 14, border: '1px solid #cbd5e1', borderRadius: 8, background: '#fff' }}>
+              <div style={{ marginBottom: 12 }}>
+                <h3 style={{ margin: 0, fontSize: 15, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>🔄</span> Jährliche Schichtübernahmen (Jahresübertrag)
+                </h3>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+                  Fortlaufende Übernahme zum Jahreswechsel (Schichtguthaben oder Rückstände). Für jedes Planungsjahr wird eine eigene Spalte geführt.
+                </div>
+              </div>
+
+              {carryoverColumns.length === 0 ? (
+                <div style={{ padding: 16, textAlign: 'center', color: '#94a3b8', border: '1px dashed #cbd5e1', borderRadius: 6, marginBottom: 12 }}>
+                  Keine Jahresübernahmen hinterlegt.
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 6, marginBottom: 12 }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, textAlign: 'left' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                        <th style={{ padding: '8px 12px', width: 160, color: '#475569', fontWeight: 600, borderRight: '1px solid #e2e8f0' }}>
+                          Kennzahl / Saldo
+                        </th>
+                        {carryoverColumns.map(col => (
+                          <th key={col.year} style={{ padding: '8px 12px', minWidth: 160, background: '#f0f9ff', color: '#0369a1', fontWeight: 600, borderRight: '1px solid #bae6fd' }}>
+                            Übernahme {col.year}<br />
+                            <span style={{ fontSize: 11, fontWeight: 'normal', color: '#0284c7' }}>aus Vorjahr {col.year - 1}</span>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {/* 1. Zeile: Tagschichten */}
+                      <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 500, color: '#334155', borderRight: '1px solid #e2e8f0' }}>
+                          ☀️ Tagschichten
+                        </td>
+                        {carryoverColumns.map((col, idx) => (
+                          <td key={col.year} style={{ padding: '6px 12px', borderRight: '1px solid #e2e8f0', background: '#f0f9ff' }}>
+                            <input
+                              type="number"
+                              value={col.carryover_tag === 0 ? '' : col.carryover_tag}
+                              onChange={e => {
+                                const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                const updated = [...carryoverColumns];
+                                updated[idx] = {
+                                  ...updated[idx],
+                                  carryover_tag: val,
+                                  carryover_shifts: val + updated[idx].carryover_nacht
+                                };
+                                setCarryoverColumns(updated);
+                              }}
+                              placeholder="0"
+                              style={{ width: '100%', padding: '5px 8px', border: '1px solid #7dd3fc', borderRadius: 4, fontSize: 13, boxSizing: 'border-box' }}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+
+                      {/* 2. Zeile: Nachtschichten */}
+                      <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 500, color: '#334155', borderRight: '1px solid #e2e8f0' }}>
+                          🌙 Nachtschichten
+                        </td>
+                        {carryoverColumns.map((col, idx) => (
+                          <td key={col.year} style={{ padding: '6px 12px', borderRight: '1px solid #e2e8f0', background: '#f0f9ff' }}>
+                            <input
+                              type="number"
+                              value={col.carryover_nacht === 0 ? '' : col.carryover_nacht}
+                              onChange={e => {
+                                const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                const updated = [...carryoverColumns];
+                                updated[idx] = {
+                                  ...updated[idx],
+                                  carryover_nacht: val,
+                                  carryover_shifts: updated[idx].carryover_tag + val
+                                };
+                                setCarryoverColumns(updated);
+                              }}
+                              placeholder="0"
+                              style={{ width: '100%', padding: '5px 8px', border: '1px solid #7dd3fc', borderRadius: 4, fontSize: 13, boxSizing: 'border-box' }}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+
+                      {/* 3. Zeile: WE-Schichten */}
+                      <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 500, color: '#334155', borderRight: '1px solid #e2e8f0' }}>
+                          🏖️ WE-Schichten
+                        </td>
+                        {carryoverColumns.map((col, idx) => (
+                          <td key={col.year} style={{ padding: '6px 12px', borderRight: '1px solid #e2e8f0', background: '#f0f9ff' }}>
+                            <input
+                              type="number"
+                              value={col.carryover_weekend === 0 ? '' : col.carryover_weekend}
+                              onChange={e => {
+                                const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                const updated = [...carryoverColumns];
+                                updated[idx] = { ...updated[idx], carryover_weekend: val };
+                                setCarryoverColumns(updated);
+                              }}
+                              placeholder="0"
+                              style={{ width: '100%', padding: '5px 8px', border: '1px solid #7dd3fc', borderRadius: 4, fontSize: 13, boxSizing: 'border-box' }}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+
+                      {/* 4. Zeile: Gesamt-Schichten */}
+                      <tr style={{ borderBottom: '1px solid #f1f5f9', background: '#f8fafc' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 600, color: '#1e293b', borderRight: '1px solid #e2e8f0' }}>
+                          Gesamt-Schichten
+                        </td>
+                        {carryoverColumns.map((col, idx) => (
+                          <td key={col.year} style={{ padding: '6px 12px', borderRight: '1px solid #e2e8f0', background: '#f0f9ff' }}>
+                            <input
+                              type="number"
+                              value={col.carryover_shifts === 0 ? '' : col.carryover_shifts}
+                              onChange={e => {
+                                const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                const updated = [...carryoverColumns];
+                                updated[idx] = { ...updated[idx], carryover_shifts: val };
+                                setCarryoverColumns(updated);
+                              }}
+                              placeholder="0"
+                              style={{ width: '100%', padding: '5px 8px', border: '1px solid #7dd3fc', borderRadius: 4, fontSize: 13, fontWeight: 700, boxSizing: 'border-box' }}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+
+                      {/* 5. Zeile: Notiz */}
+                      <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 500, color: '#475569', borderRight: '1px solid #e2e8f0' }}>
+                          Notiz / Bemerkung
+                        </td>
+                        {carryoverColumns.map((col, idx) => (
+                          <td key={col.year} style={{ padding: '6px 12px', borderRight: '1px solid #e2e8f0' }}>
+                            <input
+                              type="text"
+                              value={col.note || ''}
+                              onChange={e => {
+                                const updated = [...carryoverColumns];
+                                updated[idx] = { ...updated[idx], note: e.target.value };
+                                setCarryoverColumns(updated);
+                              }}
+                              placeholder="z.B. Übertrag Vorjahr"
+                              style={{ width: '100%', padding: '4px 6px', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: 12, boxSizing: 'border-box' }}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+
+                      {/* 6. Zeile: Aktionen */}
+                      <tr>
+                        <td style={{ padding: '8px 12px', fontWeight: 500, color: '#64748b', borderRight: '1px solid #e2e8f0' }}>
+                          Aktion
+                        </td>
+                        {carryoverColumns.map(col => (
+                          <td key={col.year} style={{ padding: '6px 12px', borderRight: '1px solid #e2e8f0' }}>
+                            <button
+                              type="button"
+                              onClick={() => removeYearColumn(col.year)}
+                              style={{ padding: '3px 8px', fontSize: 11, background: '#fee2e2', border: '1px solid #fca5a5', borderRadius: 4, cursor: 'pointer', color: '#dc2626' }}
+                            >
+                              🗑️ Entfernen
+                            </button>
+                          </td>
+                        ))}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Neue Übernahme anlegen */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                <span style={{ fontSize: 13, color: '#334155', fontWeight: 500 }}>Weiteres Planungsjahr hinzufügen:</span>
+                <input
+                  type="number"
+                  value={newCarryoverYear}
+                  onChange={e => setNewCarryoverYear(Number(e.target.value))}
+                  style={{ width: 80, padding: '4px 8px', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: 13 }}
+                />
+                <button
+                  type="button"
+                  onClick={addYearColumn}
+                  style={{ padding: '5px 12px', background: '#0284c7', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, fontWeight: 500 }}
+                >
+                  + Spalte für {newCarryoverYear} anlegen
+                </button>
+              </div>
+
+              <div style={{ marginTop: 10, padding: '8px 12px', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 6, fontSize: 12, color: '#0369a1' }}>
+                <strong>Saldo-Hinweis:</strong> Positiv = Guthaben, Negativ = Rückstand. Fließt in das Jahressaldo, die Tag/Nacht-Balance und das Wochenendkonto ein.
+              </div>
+            </div>
+          )}
+
+          {/* BEREICH 3: GEZIELTE SCHICHTÜBERNAHMEN */}
+          {showShiftTransferFeature && (
+            <div style={{ border: '1px solid #dee2e6', borderRadius: 8, padding: 12, background: '#f8f9fa' }}>
+              <h4 style={{ marginTop: 0, marginBottom: 6, fontSize: 14 }}>Gezielte Schichtübernahmen</h4>
+              <p style={{ marginTop: 0, marginBottom: 8, color: '#666', fontSize: 12 }}>
+                Neue Übernahmen aus dieser Ansicht setzen automatisch <strong>{name || 'diese Person'}</strong> als Empfänger.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowShiftTransferManager(true)}
+                style={{ padding: '6px 12px', background: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: 12 }}
+              >
+                Übernahmen verwalten
+              </button>
+            </div>
           )}
         </div>
       )}

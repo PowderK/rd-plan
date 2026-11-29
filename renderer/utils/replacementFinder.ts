@@ -371,7 +371,7 @@ export function findReplacementsForSlot(options: ReplacementFinderOptions): Repl
 
         // Muss-Filter 2: Qualifikation (RTW FzF erfordert fahrzeugfuehrer; NEF erfordert nef)
         if (isNefSlot) {
-            if (!p.nef) {
+            if (!(p as any).nef) {
                 excluded.push({
                     personId: p.id,
                     displayName,
