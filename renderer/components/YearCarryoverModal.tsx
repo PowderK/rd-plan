@@ -141,7 +141,8 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    background: '#f8fafc'
+                    background: '#f8fafc',
+                    flexShrink: 0
                 }}>
                     <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -181,7 +182,15 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                 </div>
 
                 {/* Content */}
-                <div style={{ padding: 24, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div style={{
+                    padding: 24,
+                    overflowY: 'auto',
+                    flex: '1 1 auto',
+                    minHeight: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 16
+                }}>
                     {isLoading ? (
                         <div style={{ textAlign: 'center', padding: '60px 0', color: '#64748b' }}>
                             <div style={{ fontSize: 32, marginBottom: 12 }}>⏳</div>
@@ -250,19 +259,28 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                             </div>
 
                             {/* Table */}
-                            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+                            <div style={{
+                                border: '1px solid #e2e8f0',
+                                borderRadius: 8,
+                                overflowY: 'auto',
+                                maxHeight: 'min(55vh, 480px)',
+                                flex: '1 1 auto',
+                                minHeight: 180,
+                                background: '#ffffff',
+                                position: 'relative'
+                            }}>
                                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85em' }}>
-                                    <thead>
+                                    <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: '#f8fafc' }}>
                                         <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
-                                            <th style={{ padding: '8px 12px' }}>Mitarbeiter</th>
-                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Ist ({prevYear})</th>
-                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Soll ({prevYear})</th>
-                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Übertrag Gesamt</th>
-                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>☀️ Tag / 🌙 Nacht</th>
+                                            <th style={{ padding: '8px 12px', background: '#f8fafc', position: 'sticky', top: 0 }}>Mitarbeiter</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>Ist ({prevYear})</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>Soll ({prevYear})</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>Übertrag Gesamt</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>☀️ Tag / 🌙 Nacht</th>
                                             {includeWeekend && (
-                                                <th style={{ padding: '8px 10px', textAlign: 'center' }}>🏖️ WE-Übertrag</th>
+                                                <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>🏖️ WE-Übertrag</th>
                                             )}
-                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Offene Altschichten</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center', background: '#f8fafc', position: 'sticky', top: 0 }}>Offene Altschichten</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -349,7 +367,8 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                     alignItems: 'center',
                     justifyContent: 'flex-end',
                     gap: 12,
-                    background: '#f8fafc'
+                    background: '#f8fafc',
+                    flexShrink: 0
                 }}>
                     <button
                         type="button"
