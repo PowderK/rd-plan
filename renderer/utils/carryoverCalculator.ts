@@ -31,7 +31,8 @@ export interface CarryoverCandidate {
 
 export async function calculateYearEndCarryovers(
     prevYear: number,
-    departmentName: string
+    departmentName: string,
+    targetYear?: number
 ): Promise<CarryoverCandidate[]> {
     const api = (window as any).api;
     if (!api) return [];
@@ -107,6 +108,7 @@ export async function calculateYearEndCarryovers(
             let rdActive = rdPeriods.length > 0 ? qualApplies(rdPeriods, ym) : false;
             if (autoUe50 && p.birthDate && !ue50Monthly[m] && isMonthAfterFiftiethBirthday(p.birthDate, ym)) {
                 rdActive = false;
+                ue50Monthly[m] = true;
             }
             rettungsdienstMonthly[m] = rdActive;
         }
@@ -244,7 +246,10 @@ export async function calculateYearEndCarryovers(
 
     // 11. Hamilton Soll berechnen
     const ue50MonthlyMap: Record<number, boolean[]> = {};
-    targetPersonnel.forEach((p: any) => { ue50MonthlyMap[p.id] = p.ue50Monthly; });
+    targetPersonnel.forEach((p: any) => {
+        // Zusammenfassung aus Ü50 und LPAL (beide werden von der Soll-Berechnung ausgenommen)
+        ue50MonthlyMap[p.id] = (p.ue50Monthly || []).map((u: boolean, idx: number) => u || !!p.lpalMonthly?.[idx]);
+    });
 
     const hlfbPeriodsByPerson: Record<number, any[]> = {};
     (allQualPeriods || []).filter((per: any) => per.qualType === hlfbQualName).forEach((per: any) => {
@@ -285,6 +290,31 @@ export async function calculateYearEndCarryovers(
     const results: CarryoverCandidate[] = [];
 
     for (const p of targetPersonnel) {
+        // Ü50 und LPAL werden im Dienstplan nicht berechnet (kein Hamilton-Soll) und erhalten keinen Jahresübertrag
+        const pPeriods = periodsByPerson[p.id] || [];
+        const hasUe50Qual = pPeriods.some((per: any) => per.qualType === ue50QualName && (!per.endYM || per.endYM >= `${prevYear}-01`));
+        const hasLpalQual = pPeriods.some((per: any) => per.qualType === lpalQualName && (!per.endYM || per.endYM >= `${prevYear}-01`));
+        const isAutoUe50 = autoUe50 && p.birthDate && isMonthAfterFiftiethBirthday(p.birthDate, yearMonthKey(prevYear, 11));
+        const isUe50 = p.ue50 || p.ue50Monthly?.some(Boolean) || hasUe50Qual || isAutoUe50;
+        const isLpal = p.lpal || p.lpalMonthly?.some(Boolean) || hasLpalQual;
+
+        // Prüfe auch Folgejahr (targetYear), falls übergeben
+        let isUe50OrLpalInTarget = false;
+        if (targetYear) {
+            const hasTargetUe50OrLpal = pPeriods.some((per: any) =>
+                (per.qualType === ue50QualName || per.qualType === lpalQualName) &&
+                qualificationAppliesInMonth(per, yearMonthKey(targetYear, 0))
+            );
+            const isAutoUe50Target = autoUe50 && p.birthDate && isMonthAfterFiftiethBirthday(p.birthDate, yearMonthKey(targetYear, 0));
+            if (hasTargetUe50OrLpal || isAutoUe50Target) {
+                isUe50OrLpalInTarget = true;
+            }
+        }
+
+        if (isUe50 || isLpal || isUe50OrLpalInTarget) {
+            continue;
+        }
+
         const key = `p_${p.id}`;
         const baseYearSoll = (targetsByPersonId[p.id] || []).reduce((a: number, b: number) => a + b, 0);
         let sumDriven = 0;

@@ -38,7 +38,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
             setIsLoading(true);
             setErrorMsg(null);
             try {
-                const list = await calculateYearEndCarryovers(prevYear, departmentName);
+                const list = await calculateYearEndCarryovers(prevYear, departmentName, targetYear);
                 if (isMounted) {
                     setCandidates(list);
                 }
@@ -53,7 +53,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
 
         load();
         return () => { isMounted = false; };
-    }, [isOpen, prevYear, departmentName]);
+    }, [isOpen, prevYear, targetYear, departmentName]);
 
     if (!isOpen) return null;
 

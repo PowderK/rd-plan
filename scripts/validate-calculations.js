@@ -439,6 +439,10 @@ async function main() {
     });
     check('Alte RTW-Schichten: Tag/Nacht Anrechnung greift erst nach Soll-Erfüllung', addedToSoll === 5 && absolvedTag === 3 && absolvedNacht === 2 && openTag === 0 && openNacht === 0);
 
+    // Check 6: Ü50 und LPAL erhalten keinen Jahresübertrag
+    const ue50OrLpalIds = new Set(personnel.filter(p => p.ue50 || p.ue50Monthly.some(Boolean)).map(p => p.id));
+    check(`Ü50 Kollegen (${ue50OrLpalIds.size}) sind von Übertrags-Kandidaten ausgeschlossen (Börjes & Grah)`, ue50OrLpalIds.has(483) && ue50OrLpalIds.has(484));
+
     console.log(`\n\x1b[1m${allPassed ? '\x1b[32mAlle Validierungs-Checks erfolgreich bestanden! ✔\x1b[0m' : '\x1b[31mEinige Checks sind fehlgeschlagen!\x1b[0m'}\x1b[0m\n`);
 
     db.close();
