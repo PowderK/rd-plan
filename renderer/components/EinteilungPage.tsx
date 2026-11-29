@@ -305,12 +305,8 @@ const EinteilungPage: React.FC<{ departmentName?: string }> = ({ departmentName 
 
   const loadRoster = useCallback(async (targetYear?: number) => {
     try {
-      const settingsYear = await (window as any).api.getSetting('year');
-      // console.log('[DEBUG EinteilungPage] loadRoster called, targetYear:', targetYear, 'settingsYear:', settingsYear, 'state year:', year);
-      const y = typeof targetYear === 'number' ? targetYear : Number(settingsYear || new Date().getFullYear());
-      // console.log('[DEBUG EinteilungPage] Loading roster for year:', y);
+      const y = typeof targetYear === 'number' ? targetYear : year;
       const entries = await (window as any).api.getDutyRoster(y, departmentName);
-      // console.log('[DEBUG EinteilungPage] Loaded', entries?.length, 'roster entries for year', y);
       const map: RosterState = {};
       (entries || []).forEach((e: any) => {
         if (!e || !e.date) return;
@@ -324,10 +320,8 @@ const EinteilungPage: React.FC<{ departmentName?: string }> = ({ departmentName 
         map[key][String(e.date)] = { value: e.value, type: e.type };
       });
       setRoster(map);
-
-      setRoster(map);
     } catch { }
-  }, [departmentName]);
+  }, [departmentName, year]);
 
   useEffect(() => {
     let cancelled = false;
@@ -354,7 +348,7 @@ const EinteilungPage: React.FC<{ departmentName?: string }> = ({ departmentName 
     const onRoster = async () => {
       setIsLoading(true);
       try {
-        await loadRoster();
+        await loadRoster(year);
       } finally {
         setIsLoading(false);
       }
@@ -363,7 +357,7 @@ const EinteilungPage: React.FC<{ departmentName?: string }> = ({ departmentName 
       setIsLoading(true);
       try {
         await loadBasics();
-        await loadRoster();
+        await loadRoster(year);
       } finally {
         setIsLoading(false);
       }
