@@ -401,46 +401,48 @@ async function main() {
     const inactiveRtws = rtwVehicles.filter(v => v.archived_year && v.archived_year < year);
     check(`Archivierte RTW (${inactiveRtws.length}) sind ausgeschlossen`, true, `Anzahl: ${inactiveRtws.length}`);
 
-    // Check 5: Alte RTW-Schichten Berechnung (Feature 2 Unit Test)
-    const { calcOldRtwShiftProgress } = require('../dist/main/database'); // or inline check
-    // Test the logic directly
-    const testPerson = { id: 999, old_rtw_shifts_tag: 3, old_rtw_shifts_nacht: 2, old_rtw_shifts: 5 };
+    // Check 5: Alte RTW-Schichten Berechnung (Feature 2 Unit Test mit Gesamtzahl + getrenntem Überhang)
+    // Mitarbeiter hat Gesamtzahl: 5 Schichten noch offen, davon Überhang: 1 Tag (z. B. 3 Tag, 2 Nacht)
     const baseSoll = 10;
-    // 10 base shifts
     const shifts = [];
     for (let i = 1; i <= 10; i++) {
         shifts.push({ date: `2026-01-${String(i).padStart(2, '0')}`, isTag: true, isNacht: false });
     }
-    // extra shifts: Tag, Nacht, Tag, Tag, Tag, Nacht
-    shifts.push({ date: '2026-02-01', isTag: true, isNacht: false }); // absolves Tag #1
-    shifts.push({ date: '2026-02-02', isTag: false, isNacht: true }); // absolves Nacht #1
-    shifts.push({ date: '2026-02-03', isTag: true, isNacht: false }); // absolves Tag #2
-    shifts.push({ date: '2026-02-04', isTag: true, isNacht: false }); // absolves Tag #3 (all Tag done)
-    shifts.push({ date: '2026-02-05', isTag: true, isNacht: false }); // extra Tag -> cannot absolve Nacht!
-    shifts.push({ date: '2026-02-06', isTag: false, isNacht: true }); // absolves Nacht #2 (all Nacht done)
-    shifts.push({ date: '2026-02-07', isTag: false, isNacht: true }); // extra Nacht -> all done
+    // 7 Extra-Schichten (Tag, Nacht, Tag, Tag, Tag, Nacht, Nacht)
+    shifts.push({ date: '2026-02-01', isTag: true, isNacht: false });
+    shifts.push({ date: '2026-02-02', isTag: false, isNacht: true });
+    shifts.push({ date: '2026-02-03', isTag: true, isNacht: false });
+    shifts.push({ date: '2026-02-04', isTag: true, isNacht: false });
+    shifts.push({ date: '2026-02-05', isTag: true, isNacht: false });
+    shifts.push({ date: '2026-02-06', isTag: false, isNacht: true });
+    shifts.push({ date: '2026-02-07', isTag: false, isNacht: true });
 
-    // Replicate calcOldRtwShiftProgress inline test (Überhang-Regel: es geht nur Tag ODER Nacht bzw. ausgeglichen)
-    const testRawTag = 3;
-    const testRawNacht = 2;
+    const testTotalOld = 5;
+    const testRawTag = 1; // Überhang 1 Tag
+    const testRawNacht = 0;
     const diff = testRawTag - testRawNacht;
     let openTag = diff > 0 ? diff : 0;
     let openNacht = diff < 0 ? Math.abs(diff) : 0;
+    let openTotal = testTotalOld;
     let absolvedTag = 0;
     let absolvedNacht = 0;
+    let absolvedTotal = 0;
     let addedToSoll = 0;
     shifts.slice(baseSoll).forEach(s => {
-        if (s.isTag && openTag > 0) {
-            openTag--;
-            absolvedTag++;
+        if (openTotal > 0) {
+            openTotal--;
+            absolvedTotal++;
             addedToSoll++;
-        } else if (s.isNacht && openNacht > 0) {
-            openNacht--;
-            absolvedNacht++;
-            addedToSoll++;
+            if (s.isTag && openTag > 0) {
+                openTag--;
+                absolvedTag++;
+            } else if (s.isNacht && openNacht > 0) {
+                openNacht--;
+                absolvedNacht++;
+            }
         }
     });
-    check('Alte RTW-Schichten: Überhang-Regel (nur Tag oder Nacht) greift erst nach Soll-Erfüllung', addedToSoll === 1 && absolvedTag === 1 && absolvedNacht === 0 && openTag === 0 && openNacht === 0);
+    check('Alte RTW-Schichten: Gesamtzahl (5) und Tag-Überhang (+1) werden sauber abgebaut', addedToSoll === 5 && absolvedTotal === 5 && absolvedTag === 1 && absolvedNacht === 0 && openTag === 0 && openTotal === 0);
 
     // Check 6: Ü50 und LPAL erhalten keinen Jahresübertrag
     const ue50OrLpalIds = new Set(personnel.filter(p => p.ue50 || p.ue50Monthly.some(Boolean)).map(p => p.id));

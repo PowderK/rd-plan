@@ -2626,9 +2626,10 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                   </thead>
                   <tbody className={styles.tbody}>
                     {activePersonnel.map((person: Person) => {
+                      const rawOldShifts = (person as any).old_rtw_shifts || 0;
                       const oldTag = (person as any).old_rtw_shifts_tag || 0;
                       const oldNacht = (person as any).old_rtw_shifts_nacht || 0;
-                      const oldTotal = featureOldRtwCalc ? (oldTag + oldNacht) : ((person as any).old_rtw_shifts || 0);
+                      const oldTotal = featureOldRtwCalc ? Math.max(rawOldShifts, oldTag + oldNacht) : rawOldShifts;
 
                       return (
                         <tr
@@ -2642,17 +2643,17 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                             <td style={{ background: '#f0fdf4' }}>
                               {oldTotal > 0 ? (
                                 <div>
-                                  <strong style={{ color: '#166534' }}>{oldTotal}</strong>
+                                  <strong style={{ color: '#166534' }}>{oldTotal} {oldTotal === 1 ? 'Schicht' : 'Schichten'}</strong>
                                   {featureOldRtwCalc && (
-                                    <span style={{ fontSize: 11, marginLeft: 6 }}>
+                                    <div style={{ fontSize: 11, marginTop: 2 }}>
                                       {oldTag > 0 ? (
-                                        <span style={{ color: '#d97706', fontWeight: 600 }}>☀️ {oldTag} Tag</span>
+                                        <span style={{ color: '#d97706', fontWeight: 600 }}>☀️ +{oldTag} Tag</span>
                                       ) : oldNacht > 0 ? (
-                                        <span style={{ color: '#2563eb', fontWeight: 600 }}>🌙 {oldNacht} Nacht</span>
+                                        <span style={{ color: '#2563eb', fontWeight: 600 }}>🌙 +{oldNacht} Nacht</span>
                                       ) : (
                                         <span style={{ color: '#15803d' }}>⚖️ Ausgeglichen</span>
                                       )}
-                                    </span>
+                                    </div>
                                   )}
                                 </div>
                               ) : (
