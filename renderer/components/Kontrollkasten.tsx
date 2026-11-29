@@ -34,6 +34,8 @@ interface KontrollkastenItem {
   teilzeit?: number;
   presenceRemainingByPerson?: number;
   oldRtwShifts?: number;
+  oldRtwTag?: number;
+  oldRtwNacht?: number;
   oldRtwProgress?: any;
   carryover?: number;
   carryoverTag?: number;
@@ -203,12 +205,13 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
           const personTooltip = `${it.name}${personMetaDetails ? ` (${personMetaDetails})` : ''} — Klicken zum Hervorheben in der Einteilung`;
 
           const trendDiffText = it.cumDiff > 0 
-            ? `${it.cumDiff} Schicht(en) im Rückstand (Rot)` 
+            ? `${it.cumDiff} Schicht(en) im Rückstand / Nachholbedarf (Rot)` 
             : it.cumDiff < 0 
               ? `${Math.abs(it.cumDiff)} Schicht(en) im Vorsprung (Grün)` 
               : 'Genau im Plan (Soll = Ist)';
 
-          const sollIstTooltip = `${it.name}: ${it.target === '' ? 0 : it.target} Soll | ${it.count} Ist im Monat${it.hasTransfer ? ' (inkl. Schichtübernahme)' : ''} — Jahrestrend: ${trendDiffText}`;
+          const altInfo = it.oldRtwShifts ? ` (inkl. ${it.oldRtwShifts} offene Altschichten)` : '';
+          const sollIstTooltip = `${it.name}: ${it.target === '' ? 0 : it.target} Soll | ${it.count} Ist im Monat${it.hasTransfer ? ' (inkl. Schichtübernahme)' : ''}${altInfo} — Jahrestrend: ${trendDiffText}`;
 
           return (
             <React.Fragment key={idx}>
@@ -312,12 +315,14 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                 {!it.ue50 && !it.lpal && (
                   <span 
                     className={styles.sidebarVal} 
-                    title={
-                      typeof it.rest === 'number'
-                        ? `${it.name} Jahressaldo (Gesamt): ${it.rest > 0 ? `+${it.rest}` : it.rest} Schichten\n` +
-                          `(Geleistet: ${it.total || 0} | Jahressoll: ${it.baseYearSoll ?? '–'}${it.oldRtwProgress && it.oldRtwProgress.addedToSoll > 0 ? ` + ${it.oldRtwProgress.addedToSoll} Altschichten = ${it.effectiveYearSoll}` : ''}${it.carryover ? ` | Übertrag Vorjahr: ${it.carryover > 0 ? `+${it.carryover}` : it.carryover}` : ''})`
-                        : `${it.name} Jahressaldo: –`
-                    }
+                    title={(() => {
+                      if (typeof it.rest !== 'number') return `${it.name} Jahressaldo: –`;
+                      const oldTotal = it.oldRtwProgress ? it.oldRtwProgress.initialTotal : (it.oldRtwShifts || 0);
+                      const oldSollStr = oldTotal > 0 ? ` + ${oldTotal} Altschichten = ${it.effectiveYearSoll}` : '';
+                      const carryoverStr = it.carryover ? ` | Übertrag Vorjahr: ${it.carryover > 0 ? `+${it.carryover}` : it.carryover}` : '';
+                      return `${it.name} Jahressaldo (Gesamt): ${it.rest > 0 ? `+${it.rest}` : it.rest} Schichten\n` +
+                        `(Geleistet: ${it.total || 0} | Jahressoll: ${it.baseYearSoll ?? '–'}${oldSollStr}${carryoverStr})`;
+                    })()}
                     style={{ ...restStyle, textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, cursor: 'help' }}
                   >
                     {Number.isFinite(it.rest) ? it.rest : '–'}
@@ -346,9 +351,18 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                         : diff < 0 
                           ? `${Math.abs(diff)} mehr Nacht-Schicht(en)` 
                           : 'ausgeglichen';
-                      const tnTooltip = (it.carryoverTag || it.carryoverNacht)
-                        ? `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag (${it.carryoverTag! > 0 ? `+${it.carryoverTag}` : it.carryoverTag || 0} Übertrag) / ${nachtCount} Nacht (${it.carryoverNacht! > 0 ? `+${it.carryoverNacht}` : it.carryoverNacht || 0} Übertrag) (${tnDiffText})`
-                        : `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag / ${nachtCount} Nacht (${tnDiffText})`;
+
+                      const tagParts: string[] = [];
+                      if (it.carryoverTag) tagParts.push(`${it.carryoverTag > 0 ? `+${it.carryoverTag}` : it.carryoverTag} Übertrag`);
+                      if (it.oldRtwTag) tagParts.push(`${it.oldRtwTag > 0 ? `+${it.oldRtwTag}` : it.oldRtwTag} Alt-Überhang`);
+                      const tagDetail = tagParts.length > 0 ? ` (${tagParts.join(', ')})` : '';
+
+                      const nachtParts: string[] = [];
+                      if (it.carryoverNacht) nachtParts.push(`${it.carryoverNacht > 0 ? `+${it.carryoverNacht}` : it.carryoverNacht} Übertrag`);
+                      if (it.oldRtwNacht) nachtParts.push(`${it.oldRtwNacht > 0 ? `+${it.oldRtwNacht}` : it.oldRtwNacht} Alt-Überhang`);
+                      const nachtDetail = nachtParts.length > 0 ? ` (${nachtParts.join(', ')})` : '';
+
+                      const tnTooltip = `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag${tagDetail} / ${nachtCount} Nacht${nachtDetail} (${tnDiffText})`;
 
                       return (
                         <div

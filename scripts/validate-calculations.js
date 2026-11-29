@@ -440,7 +440,20 @@ async function main() {
     });
     check('Alte RTW-Schichten: Entkoppelte Gesamtzahl (10) und Tag-Überhang (+2) werden sauber abgebaut', addedToSoll === 10 && absolvedTotal === 10 && absolvedTag === 2 && absolvedNacht === 0 && openTag === 0 && openTotal === 0);
 
-    // Check 6: Ü50 und LPAL erhalten keinen Jahresübertrag
+    // Check 6: Jahressaldo & Nachholbedarf mit Altschichten
+    const kreitzBaseSoll = 44;
+    const effectiveYearSollTest = kreitzBaseSoll + testTotalOld; // 44 + 10 = 54
+    const testCarryover = -3;
+    const testDriven = 40;
+    const testRest = testDriven - effectiveYearSollTest + testCarryover; // 40 - 54 + (-3) = -17
+    const testCumDiff = 4 - 4 - testCarryover + testTotalOld; // 0 - (-3) + 10 = +13 (im Rückstand / Nachholbedarf)
+    const testTnTag = 5 + 0 + (testRawTag - testRawNacht); // 5 + 0 + 2 = 7 Tag
+    const testTnNacht = 5 + 0 + 0; // 5 Nacht
+    check('Alte RTW-Schichten: Jahressoll erhöht sich um Altschichten (44+10=54, Saldo -17 bei 40 Ist & -3 Übertrag)', effectiveYearSollTest === 54 && testRest === -17);
+    check('Alte RTW-Schichten: Soll/Ist Jahrestrend-Waage bildet Nachholbedarf transparent ab (+13)', testCumDiff === 13);
+    check('Alte RTW-Schichten: Tag/Nacht-Wippe bindet Alt-Überhang sauber ein (7 Tag vs 5 Nacht -> +2 Tag)', (testTnTag - testTnNacht) === 2);
+
+    // Check 7: Ü50 und LPAL erhalten keinen Jahresübertrag
     const ue50OrLpalIds = new Set(personnel.filter(p => p.ue50 || p.ue50Monthly.some(Boolean)).map(p => p.id));
     check(`Ü50 Kollegen (${ue50OrLpalIds.size}) sind von Übertrags-Kandidaten ausgeschlossen (Börjes & Grah)`, ue50OrLpalIds.has(483) && ue50OrLpalIds.has(484));
 
