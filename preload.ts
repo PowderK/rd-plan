@@ -53,7 +53,7 @@ contextBridge.exposeInMainWorld('api', {
     offSettingsUpdated: (callback: () => void) => ipcRenderer.removeListener('settings-updated', callback),
     openPersonnelWindow: () => ipcRenderer.send('open-personnel-window'),
     openAddPersonWindow: () => ipcRenderer.send('open-add-person-window'),
-    openEditPersonWindow: (id: number) => ipcRenderer.send('open-edit-person-window', id),
+    openEditPersonWindow: (id: number, tab?: string) => ipcRenderer.send('open-edit-person-window', id, tab),
     openConfirmDeleteWindow: (id: number, type: string = 'person') => ipcRenderer.send('open-confirm-delete-window', id, type),
     getPersonnelList: (includeInactive?: boolean, date?: string, department?: string) => ipcRenderer.invoke('get-personnel-list', includeInactive === true, date, department),
     addPerson: (person: any) => ipcRenderer.invoke('add-person', person),
@@ -265,6 +265,8 @@ contextBridge.exposeInMainWorld('api', {
     offRosterRestrictionsUpdated: (callback: (data: any) => void) => ipcRenderer.removeListener('roster-restrictions-updated', (_event, data) => callback(data)),
     // Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
     getYearCarryovers: (year: number) => ipcRenderer.invoke('year-carryover-get', year),
+    getYearCarryoversForPerson: (personId: number) => ipcRenderer.invoke('year-carryover-get-for-person', personId),
+    deleteYearCarryover: (personId: number, year: number) => ipcRenderer.invoke('year-carryover-delete', personId, year),
     setYearCarryover: (personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number) => ipcRenderer.invoke('year-carryover-set', personId, year, carryoverShifts, carryoverTag, carryoverNacht, note, carryoverWeekend),
     onYearCarryoversUpdated: (callback: (data: any) => void) => ipcRenderer.on('year-carryovers-updated', (_event, data) => callback(data)),
     offYearCarryoversUpdated: (callback: (data: any) => void) => ipcRenderer.removeListener('year-carryovers-updated', (_event, data) => callback(data)),

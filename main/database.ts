@@ -3804,6 +3804,14 @@ export const getYearCarryovers = async (db: AsyncDB, year: number): Promise<any[
     return db.all('SELECT * FROM year_carryovers WHERE year = ?', [year]);
 };
 
+export const getYearCarryoversForPerson = async (db: AsyncDB, personId: number): Promise<any[]> => {
+    return db.all('SELECT * FROM year_carryovers WHERE person_id = ? ORDER BY year ASC', [personId]);
+};
+
+export const deleteYearCarryover = async (db: AsyncDB, personId: number, year: number): Promise<void> => {
+    await db.run('DELETE FROM year_carryovers WHERE person_id = ? AND year = ?', [personId, year]);
+};
+
 export const setYearCarryover = async (
     db: AsyncDB,
     personId: number,

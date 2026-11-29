@@ -213,7 +213,9 @@ export interface DatabaseAdapter {
 
   // Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
   getYearCarryovers(year: number): Promise<any[]>;
+  getYearCarryoversForPerson(personId: number): Promise<any[]>;
   setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number): Promise<void>;
+  deleteYearCarryover(personId: number, year: number): Promise<void>;
 
   // Guests
   getGuestsForDate(date: string): Promise<any[]>;
@@ -1216,9 +1218,19 @@ class SQLiteAdapter implements DatabaseAdapter {
     return getYearCarryovers(this.db, year);
   }
 
+  async getYearCarryoversForPerson(personId: number) {
+    const { getYearCarryoversForPerson } = await import('./database');
+    return getYearCarryoversForPerson(this.db, personId);
+  }
+
   async setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number) {
     const { setYearCarryover } = await import('./database');
     return setYearCarryover(this.db, personId, year, carryoverShifts, carryoverTag, carryoverNacht, note, carryoverWeekend);
+  }
+
+  async deleteYearCarryover(personId: number, year: number) {
+    const { deleteYearCarryover } = await import('./database');
+    return deleteYearCarryover(this.db, personId, year);
   }
 
   // Guests
