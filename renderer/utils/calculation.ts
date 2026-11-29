@@ -664,15 +664,8 @@ export function calcOldRtwShiftProgress(
     initialTag = oldDiff > 0 ? oldDiff : 0;
     initialNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
 
-    // Falls Gesamtzahl nicht gesetzt war, aber Tag/Nacht-Überhang angegeben ist
-    if (initialTotal <= 0 && (initialTag > 0 || initialNacht > 0)) {
-        initialTotal = initialTag + initialNacht;
-    }
-    // Überhang kann maximal so groß sein wie Gesamtzahl
-    if (initialTag > initialTotal) initialTag = initialTotal;
-    if (initialNacht > initialTotal) initialNacht = initialTotal;
-
-    if (initialTotal <= 0) {
+    // Gesamtzahl Altschichten und Tag/Nacht-Überhang sind unabhängig voneinander.
+    if (initialTotal <= 0 && initialTag <= 0 && initialNacht <= 0) {
         return {
             initialTag: 0,
             initialNacht: 0,
@@ -704,22 +697,34 @@ export function calcOldRtwShiftProgress(
     }
 
     // Die ersten baseYearSoll Schichten decken das reguläre Jahressoll ab.
-    // Jede darüber hinaus gefahrene Schicht zählt für den Abbau der Altschichten.
+    // Jede darüber hinaus gefahrene Schicht zählt für den Abbau der Altschichten (Gesamtzahl und/oder Überhang).
     let completedTotal = 0;
     let completedTag = 0;
     let completedNacht = 0;
 
-    for (let i = baseYearSoll; i < totalDriven && completedTotal < initialTotal; i++) {
+    for (let i = baseYearSoll; i < totalDriven; i++) {
         const s = chronologicalDrivenShifts[i];
-        completedTotal++;
+        let wasRelevant = false;
+
+        if (completedTotal < initialTotal) {
+            completedTotal++;
+            wasRelevant = true;
+        }
 
         // Wenn ein Tag-Überhang offen ist und eine Tagschicht gefahren wird
         if (s.isTag && completedTag < initialTag) {
             completedTag++;
+            wasRelevant = true;
         }
         // Wenn ein Nacht-Überhang offen ist und eine Nachtschicht gefahren wird
         else if (s.isNacht && completedNacht < initialNacht) {
             completedNacht++;
+            wasRelevant = true;
+        }
+
+        // Wenn sowohl Gesamt-Altschichten als auch Überhänge abgebaut sind, Abbruch
+        if (completedTotal >= initialTotal && completedTag >= initialTag && completedNacht >= initialNacht) {
+            break;
         }
     }
 

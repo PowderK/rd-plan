@@ -340,11 +340,13 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                                             </td>
                                                         )}
                                                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                                                            {c.remainingOldTotal > 0 ? (
+                                                            {c.remainingOldTotal > 0 || c.remainingOldTag > 0 || c.remainingOldNacht > 0 ? (
                                                                 <div>
-                                                                    <div style={{ fontWeight: 600, color: '#334155' }}>
-                                                                        {c.remainingOldTotal} {c.remainingOldTotal === 1 ? 'Schicht' : 'Schichten'}
-                                                                    </div>
+                                                                    {c.remainingOldTotal > 0 && (
+                                                                        <div style={{ fontWeight: 600, color: '#334155' }}>
+                                                                            {c.remainingOldTotal} {c.remainingOldTotal === 1 ? 'Schicht' : 'Schichten'}
+                                                                        </div>
+                                                                    )}
                                                                     {c.remainingOldTag > 0 ? (
                                                                         <span style={{ fontSize: 11, color: '#d97706', fontWeight: 600, background: '#fef3c7', padding: '1px 6px', borderRadius: 4, display: 'inline-block', marginTop: 2 }}>
                                                                             ☀️ +{c.remainingOldTag} Tag

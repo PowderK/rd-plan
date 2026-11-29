@@ -2626,10 +2626,9 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                   </thead>
                   <tbody className={styles.tbody}>
                     {activePersonnel.map((person: Person) => {
-                      const rawOldShifts = (person as any).old_rtw_shifts || 0;
+                      const oldTotal = (person as any).old_rtw_shifts || 0;
                       const oldTag = (person as any).old_rtw_shifts_tag || 0;
                       const oldNacht = (person as any).old_rtw_shifts_nacht || 0;
-                      const oldTotal = featureOldRtwCalc ? Math.max(rawOldShifts, oldTag + oldNacht) : rawOldShifts;
 
                       return (
                         <tr
@@ -2641,9 +2640,11 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                           <td>{person.vorname}</td>
                           {featureOldRtwShifts && (
                             <td style={{ background: '#f0fdf4' }}>
-                              {oldTotal > 0 ? (
+                              {oldTotal > 0 || oldTag > 0 || oldNacht > 0 ? (
                                 <div>
-                                  <strong style={{ color: '#166534' }}>{oldTotal} {oldTotal === 1 ? 'Schicht' : 'Schichten'}</strong>
+                                  {oldTotal > 0 && (
+                                    <strong style={{ color: '#166534' }}>{oldTotal} {oldTotal === 1 ? 'Schicht' : 'Schichten'}</strong>
+                                  )}
                                   {featureOldRtwCalc && (
                                     <div style={{ fontSize: 11, marginTop: 2 }}>
                                       {oldTag > 0 ? (

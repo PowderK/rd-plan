@@ -451,7 +451,7 @@ export async function calculateYearEndCarryovers(
 
         // 5. Offene Altschichten:
         // Gesamtzahl der offenen Altschichten und getrennt davon der Tag/Nacht-Überhang
-        const rawOldTotal = oldRtwProgress ? oldRtwProgress.remainingTotal : Number(p.old_rtw_shifts || 0);
+        const remainingOldTotal = oldRtwProgress ? oldRtwProgress.remainingTotal : Number(p.old_rtw_shifts || 0);
         const rawOldTag = oldRtwProgress ? oldRtwProgress.remainingTag : Number(p.old_rtw_shifts_tag || 0);
         const rawOldNacht = oldRtwProgress ? oldRtwProgress.remainingNacht : Number(p.old_rtw_shifts_nacht || 0);
         const oldDiff = rawOldTag - rawOldNacht;
@@ -463,8 +463,6 @@ export async function calculateYearEndCarryovers(
         } else if (oldDiff < 0) {
             remainingOldNacht = Math.abs(oldDiff);
         }
-        // Gesamtzahl bleibt erhalten, mindestens jedoch der Überhang
-        const remainingOldTotal = Math.max(rawOldTotal, remainingOldTag + remainingOldNacht);
 
         results.push({
             personId: p.id,
