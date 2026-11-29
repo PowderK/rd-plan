@@ -699,8 +699,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     useEffect(() => {
         const reloadVehiclesAndSettings = async () => {
             try {
-                const y = await (window as any).api.getSetting('year');
-                const yearNum = Number(y || new Date().getFullYear());
+                const yearNum = year;
                 // Fahrzeuge neu laden (z.B. nach Löschen)
                 try { const r = await (window as any).api.getRtwVehicles?.(yearNum); if (Array.isArray(r)) setRtwVehicles(r); } catch { }
                 try { const n = await (window as any).api.getNefVehicles?.(yearNum); if (Array.isArray(n)) setNefVehicles(n); } catch { }
@@ -824,6 +823,27 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     const dutyR = await (window as any).api.getItwDutyRoster?.(yearNum);
                     if (Array.isArray(dutyR)) setItwDutyRoster(dutyR);
                 } catch { }
+                try {
+                    const feat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${departmentName}`);
+                    setFeatureOldRtwShifts(feat === 'true' || feat === true);
+                    const featOldCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${departmentName}`);
+                    setFeatureOldRtwCalc(featOldCalc === 'true' || featOldCalc === true);
+                    const featCarry = await (window as any).api.getSetting(`feature_year_carryover_${departmentName}`);
+                    setFeatureYearCarryover(featCarry === 'true' || featCarry === true);
+                    const carryList = await (window as any).api.getYearCarryovers?.(yearNum);
+                    if (Array.isArray(carryList)) {
+                        const cMap: Record<number, { shifts: number; tag: number; nacht: number; weekend: number }> = {};
+                        carryList.forEach((c: any) => {
+                            cMap[Number(c.person_id)] = {
+                                shifts: Number(c.carryover_shifts) || 0,
+                                tag: Number(c.carryover_tag) || 0,
+                                nacht: Number(c.carryover_nacht) || 0,
+                                weekend: Number(c.carryover_weekend) || 0
+                            };
+                        });
+                        setYearCarryovers(cMap);
+                    }
+                } catch { }
             } catch { }
         };
         (window as any).api?.onSettingsUpdated?.(reloadVehiclesAndSettings);
@@ -834,7 +854,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             (window as any).api?.offVehiclesUpdated?.(reloadVehiclesAndSettings);
             (window as any).api?.offItwDoctorsUpdated?.(reloadVehiclesAndSettings);
         };
-    }, []);
+    }, [year, departmentName]);
 
     // Synchronisiere currentMonth mit window-Objekt für Dienstplan
     useEffect(() => {
