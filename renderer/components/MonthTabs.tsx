@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { buildVehicleActivationMap, calculateTargets, calcOldRtwShiftProgress, OldRtwShiftProgress } from '../utils/calculation';
+import { buildVehicleActivationMap, calculateTargets, calcOldRtwShiftProgress, calcMonthlyOldRtwShiftProgress, OldRtwShiftProgress, MonthlyOldRtwShiftProgress } from '../utils/calculation';
 import { calculateYearEndCarryovers } from '../utils/carryoverCalculator';
 import { rosterReleasedSettingKey } from '../utils/rosterRelease';
 import { isVehicleActiveOnDate } from '../utils/vehiclePeriods';
@@ -2215,6 +2215,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 let tagCntY = 0;
                 let nachtCntY = 0;
                 let weekendCntY = 0;
+                const monthlyIst = Array(12).fill(0);
                 const personDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }> = [];
                 for (let mIdx = 0; mIdx < 12; mIdx++) {
                     const rd = (p as any).rettungsdienstMonthly;
@@ -2228,9 +2229,9 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         const cell = getCell(key, iso);
                         const t = String(cell?.type || '');
                         let isShift = false;
-                        if (/^rtw\d+_(tag|nacht)_(1|2)$/.test(t)) { sumDrivenY += 1; isShift = true; }
-                        else if (t.startsWith('itw_row_')) { sumDrivenY += 1; isShift = true; }
-                        else if (/^nef(\d+)?_assist$/.test(t)) { sumDrivenY += getNefAssistWeight(t); isShift = true; }
+                        if (/^rtw\d+_(tag|nacht)_(1|2)$/.test(t)) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
+                        else if (t.startsWith('itw_row_')) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
+                        else if (/^nef(\d+)?_assist$/.test(t)) { const w = getNefAssistWeight(t); sumDrivenY += w; monthlyIst[mIdx] += w; isShift = true; }
 
                         if (/^rtw\d+_tag_(1|2)$/.test(t)) tagCntY += 1;
                         if (/^rtw\d+_nacht_(1|2)$/.test(t)) nachtCntY += 1;
@@ -2333,9 +2334,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 effectiveOldInitialMap[key] = Number(effectiveOldPerson.old_rtw_shifts) || 0;
 
                 const isOldRtwCalcActive = featureOldRtwCalc && featureYearCarryover;
-                let oldRtwProgress: OldRtwShiftProgress | undefined = undefined;
+                let oldRtwProgress: MonthlyOldRtwShiftProgress | undefined = undefined;
                 if (isOldRtwCalcActive) {
-                    oldRtwProgress = calcOldRtwShiftProgress(effectiveOldPerson, baseYearSoll, personDrivenShifts, carryoverObj.shifts);
+                    const monthlySoll = targetsByPersonId[p.id] || Array(12).fill(0);
+                    oldRtwProgress = calcMonthlyOldRtwShiftProgress(effectiveOldPerson, monthlySoll, monthlyIst, personDrivenShifts, carryoverObj.shifts, currentMonth);
                     oldRtwProgressMap[key] = oldRtwProgress;
                 }
 

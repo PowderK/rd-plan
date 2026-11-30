@@ -290,14 +290,19 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                 {showOldRtwShifts && (
                   <span 
                     className={styles.sidebarVal} 
-                    title={
-                      it.oldRtwProgress
-                        ? `${it.name}: Alte RTW-Schichten aus Altsystem: ${it.oldRtwProgress.initialTotal} (${it.oldRtwProgress.initialTag} Tag, ${it.oldRtwProgress.initialNacht} Nacht)\n` +
-                          `Bereits abgeleistet: ${it.oldRtwProgress.completedTotal} (${it.oldRtwProgress.completedTag} Tag, ${it.oldRtwProgress.completedNacht} Nacht)\n` +
-                          `Noch offen: ${it.oldRtwProgress.remainingTotal} (${it.oldRtwProgress.remainingTag} Tag, ${it.oldRtwProgress.remainingNacht} Nacht)\n` +
-                          `Auf Jahressoll addiert: +${it.oldRtwProgress.addedToSoll} Schichten`
-                        : `${it.name}: ${it.oldRtwShifts || 0} alte RTW-Schichten`
-                    }
+                    title={(() => {
+                      if (!it.oldRtwProgress) return `${it.name}: ${it.oldRtwShifts || 0} alte RTW-Schichten`;
+                      const monthlyParts = Array.isArray(it.oldRtwProgress.completedByMonth)
+                        ? it.oldRtwProgress.completedByMonth
+                            .map((cnt: number, mIdx: number) => (cnt > 0 ? `${MONTH_NAMES[mIdx].slice(0, 3)}: ${cnt}` : null))
+                            .filter(Boolean)
+                        : [];
+                      const monthlyLine = monthlyParts.length > 0 ? `\nAbgebaut in Monaten: ${monthlyParts.join(', ')}` : '';
+                      return `${it.name}: Alte RTW-Schichten aus Altsystem: ${it.oldRtwProgress.initialTotal} (${it.oldRtwProgress.initialTag} Tag, ${it.oldRtwProgress.initialNacht} Nacht)\n` +
+                        `Bereits abgeleistet: ${it.oldRtwProgress.completedTotal} (${it.oldRtwProgress.completedTag} Tag, ${it.oldRtwProgress.completedNacht} Nacht)\n` +
+                        `Noch offen: ${it.oldRtwProgress.remainingTotal} (${it.oldRtwProgress.remainingTag} Tag, ${it.oldRtwProgress.remainingNacht} Nacht)\n` +
+                        `Auf Jahressoll addiert: +${it.oldRtwProgress.addedToSoll} Schichten${monthlyLine}`;
+                    })()}
                     style={{
                       textAlign: 'center',
                       fontSize: 11,

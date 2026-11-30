@@ -748,3 +748,123 @@ export function calcOldRtwShiftProgress(
     };
 }
 
+export interface MonthlyOldRtwShiftProgress extends OldRtwShiftProgress {
+    completedByMonth: number[];
+}
+
+/**
+ * Berechnet den monatlichen Abbau von Altschichten (wenn Ist > Soll) sowie den aktuellen Gesamtstand.
+ */
+export function calcMonthlyOldRtwShiftProgress(
+    person: {
+        id?: number;
+        old_rtw_shifts?: number;
+        oldRtwShifts?: number;
+        old_rtw_shifts_tag?: number;
+        oldRtwShiftsTag?: number;
+        old_rtw_shifts_nacht?: number;
+        oldRtwShiftsNacht?: number;
+    },
+    monthlySoll: number[],
+    monthlyIst: number[],
+    chronologicalDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }>,
+    carryoverShifts: number = 0,
+    upToMonth: number = 11
+): MonthlyOldRtwShiftProgress {
+    const initialTotal = Number(person.old_rtw_shifts ?? person.oldRtwShifts) || 0;
+    let initialTag = Number(person.old_rtw_shifts_tag ?? person.oldRtwShiftsTag) || 0;
+    let initialNacht = Number(person.old_rtw_shifts_nacht ?? person.oldRtwShiftsNacht) || 0;
+
+    const oldDiff = initialTag - initialNacht;
+    initialTag = oldDiff > 0 ? oldDiff : 0;
+    initialNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
+
+    const completedByMonth = Array(12).fill(0);
+
+    if (initialTotal <= 0 && initialTag <= 0 && initialNacht <= 0) {
+        return {
+            initialTag: 0,
+            initialNacht: 0,
+            initialTotal: 0,
+            completedTag: 0,
+            completedNacht: 0,
+            completedTotal: 0,
+            remainingTag: 0,
+            remainingNacht: 0,
+            remainingTotal: 0,
+            addedToSoll: 0,
+            completedByMonth
+        };
+    }
+
+    let runningSurplus = carryoverShifts;
+    const surplusByMonth: number[] = Array(12).fill(runningSurplus);
+    const activeMonths: boolean[] = Array(12).fill(false);
+
+    for (let m = 0; m < 12; m++) {
+        const sollM = Number(monthlySoll[m]) || 0;
+        const istM = Number(monthlyIst[m]) || 0;
+        if (m <= upToMonth || istM > 0) {
+            activeMonths[m] = true;
+            runningSurplus += (istM - sollM);
+        }
+        surplusByMonth[m] = runningSurplus;
+    }
+
+    const completedTotal = Math.min(initialTotal, Math.max(0, runningSurplus));
+
+    let creditedSoFar = Math.min(completedTotal, Math.max(0, carryoverShifts));
+    for (let m = 0; m < 12; m++) {
+        if (!activeMonths[m]) continue;
+        const targetByM = Math.min(completedTotal, Math.max(creditedSoFar, surplusByMonth[m]));
+        const delta = targetByM - creditedSoFar;
+        if (delta > 0) {
+            completedByMonth[m] = delta;
+            creditedSoFar = targetByM;
+        }
+        if (creditedSoFar >= completedTotal) break;
+    }
+
+    let completedTag = 0;
+    let completedNacht = 0;
+    if (initialTag > 0 || initialNacht > 0) {
+        const monthCounts = Array(12).fill(0);
+        for (const s of chronologicalDrivenShifts) {
+            const m = Number(s.date.slice(5, 7)) - 1;
+            if (m >= 0 && m < 12 && completedByMonth[m] > 0 && monthCounts[m] < completedByMonth[m]) {
+                if (s.isTag && completedTag < initialTag) {
+                    completedTag++;
+                    monthCounts[m]++;
+                } else if (s.isNacht && completedNacht < initialNacht) {
+                    completedNacht++;
+                    monthCounts[m]++;
+                }
+            }
+        }
+        if (completedTag < initialTag || completedNacht < initialNacht) {
+            const totalSollActive = monthlySoll.reduce((acc, s, m) => acc + (activeMonths[m] ? (Number(s) || 0) : 0), 0);
+            const effectiveBase = Math.max(0, totalSollActive - carryoverShifts);
+            for (let i = effectiveBase; i < chronologicalDrivenShifts.length; i++) {
+                const s = chronologicalDrivenShifts[i];
+                if (s.isTag && completedTag < initialTag) completedTag++;
+                else if (s.isNacht && completedNacht < initialNacht) completedNacht++;
+                if (completedTag >= initialTag && completedNacht >= initialNacht) break;
+            }
+        }
+    }
+
+    return {
+        initialTag,
+        initialNacht,
+        initialTotal,
+        completedTag,
+        completedNacht,
+        completedTotal,
+        remainingTag: Math.max(0, initialTag - completedTag),
+        remainingNacht: Math.max(0, initialNacht - completedNacht),
+        remainingTotal: Math.max(0, initialTotal - completedTotal),
+        addedToSoll: completedTotal,
+        completedByMonth
+    };
+}
+
