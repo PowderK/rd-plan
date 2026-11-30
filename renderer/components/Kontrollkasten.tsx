@@ -277,7 +277,7 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                     className={styles.sidebarVal} 
                     title={
                       it.carryoverWeekend
-                        ? `${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en) (davon ${it.carryoverWeekend} Übertrag aus Vorjahr)`
+                        ? `${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en) (davon ${it.carryoverWeekend > 0 ? `+${it.carryoverWeekend}` : it.carryoverWeekend} Übertrag aus Vorjahr)`
                         : `${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en)`
                     }
                     style={{ textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, color: weekendColor, fontWeight: weekendColor ? 600 : undefined, cursor: 'help' }}

@@ -291,6 +291,7 @@ export async function calculateYearEndCarryovers(
 
     // 13. Zähle gefahrene Schichten (Gesamt, Tag, Nacht, WE) je Person
     const results: CarryoverCandidate[] = [];
+    const hlfbIds = new Set<number>();
 
     for (const p of targetPersonnel) {
         // Ü50 und LPAL werden im Dienstplan nicht berechnet (kein Hamilton-Soll) und erhalten keinen Jahresübertrag
@@ -462,8 +463,11 @@ export async function calculateYearEndCarryovers(
             finalRestNacht = Math.abs(tnDiff); // Nacht-Überhang
         }
 
-        // 4. Akkumulierte WE-Schichten
+        // 4. Akkumulierte WE-Schichten (wird nach der Schleife in Abweichung zum Abteilungsdurchschnitt umgerechnet)
         const carryoverWeekend = weekendCntY + prevC.weekend;
+        if (p.fahrzeugfuehrerHLFB) {
+            hlfbIds.add(p.id);
+        }
 
         // 5. Offene Altschichten:
         // Gesamtzahl der offenen Altschichten und getrennt davon der Tag/Nacht-Überhang
@@ -500,6 +504,15 @@ export async function calculateYearEndCarryovers(
             remainingOldNacht,
             remainingOldTotal
         });
+    }
+
+    // WE-Übertrag als Abweichung zum Abteilungsdurchschnitt berechnen, damit Neueinsteiger (0) nicht benachteiligt werden
+    const avgPool = results.filter(r => !hlfbIds.has(r.personId) && r.prevSoll > 0);
+    const avgWeekend = avgPool.length > 0
+        ? avgPool.reduce((sum, r) => sum + r.carryoverWeekend, 0) / avgPool.length
+        : 0;
+    for (const r of results) {
+        r.carryoverWeekend = hlfbIds.has(r.personId) ? 0 : Math.round(r.carryoverWeekend - avgWeekend);
     }
 
     return results;
