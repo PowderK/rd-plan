@@ -1814,22 +1814,6 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                   Übernahmen
                 </button>
               )}
-              {(featureYearCarryover || featureOldRtwShifts) && (
-                <button
-                  onClick={() => setActiveTab('uebernahmen')}
-                  style={{
-                    padding: '8px 16px',
-                    border: 'none',
-                    borderBottom: activeTab === 'uebernahmen' ? '3px solid #0ea5e9' : '3px solid transparent',
-                    background: activeTab === 'uebernahmen' ? '#f8f9fa' : 'transparent',
-                    fontWeight: activeTab === 'uebernahmen' ? 600 : 400,
-                    cursor: 'pointer',
-                    transition: 'all 0.2s'
-                  }}
-                >
-                  Übernahmen
-                </button>
-              )}
             </div>
           </div>
           {/* Ende Sticky Container */}
