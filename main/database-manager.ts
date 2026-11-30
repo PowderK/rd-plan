@@ -214,7 +214,7 @@ export interface DatabaseAdapter {
   // Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
   getYearCarryovers(year: number): Promise<any[]>;
   getYearCarryoversForPerson(personId: number): Promise<any[]>;
-  setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number): Promise<void>;
+  setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number, carryoverOldShifts?: number | null, carryoverOldTag?: number, carryoverOldNacht?: number): Promise<void>;
   deleteYearCarryover(personId: number, year: number): Promise<void>;
 
   // Guests
@@ -1223,9 +1223,9 @@ class SQLiteAdapter implements DatabaseAdapter {
     return getYearCarryoversForPerson(this.db, personId);
   }
 
-  async setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number) {
+  async setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number, carryoverOldShifts?: number | null, carryoverOldTag?: number, carryoverOldNacht?: number) {
     const { setYearCarryover } = await import('./database');
-    return setYearCarryover(this.db, personId, year, carryoverShifts, carryoverTag, carryoverNacht, note, carryoverWeekend);
+    return setYearCarryover(this.db, personId, year, carryoverShifts, carryoverTag, carryoverNacht, note, carryoverWeekend, carryoverOldShifts, carryoverOldTag, carryoverOldNacht);
   }
 
   async deleteYearCarryover(personId: number, year: number) {
@@ -1792,11 +1792,20 @@ export class DatabaseManager {
       await db.exec("UPDATE personnel SET old_rtw_shifts_nacht = 0 WHERE old_rtw_shifts_nacht IS NULL");
     }
 
-    // Migration: add 'carryover_weekend' to year_carryovers if missing
+    // Migration: add 'carryover_weekend' and old-shift carryover columns to year_carryovers if missing
     const yearCarryoverCols = await db.all("PRAGMA table_info('year_carryovers')");
     if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_weekend')) {
       console.log('[DatabaseManager] Adding carryover_weekend to year_carryovers');
       await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_weekend INTEGER DEFAULT 0");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_shifts')) {
+      await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_shifts INTEGER DEFAULT NULL");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_tag')) {
+      await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_tag INTEGER DEFAULT 0");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_nacht')) {
+      await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_nacht INTEGER DEFAULT 0");
     }
 
     // Migration: add 'birthDate' to personnel if missing
@@ -2691,6 +2700,9 @@ export class DatabaseManager {
             carryover_tag INTEGER DEFAULT 0,
             carryover_nacht INTEGER DEFAULT 0,
             carryover_weekend INTEGER DEFAULT 0,
+            carryover_old_shifts INTEGER DEFAULT NULL,
+            carryover_old_tag INTEGER DEFAULT 0,
+            carryover_old_nacht INTEGER DEFAULT 0,
             note TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT,

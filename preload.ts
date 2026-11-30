@@ -267,7 +267,7 @@ contextBridge.exposeInMainWorld('api', {
     getYearCarryovers: (year: number) => ipcRenderer.invoke('year-carryover-get', year),
     getYearCarryoversForPerson: (personId: number) => ipcRenderer.invoke('year-carryover-get-for-person', personId),
     deleteYearCarryover: (personId: number, year: number) => ipcRenderer.invoke('year-carryover-delete', personId, year),
-    setYearCarryover: (personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number) => ipcRenderer.invoke('year-carryover-set', personId, year, carryoverShifts, carryoverTag, carryoverNacht, note, carryoverWeekend),
+    setYearCarryover: (personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number, carryoverOldShifts?: number | null, carryoverOldTag?: number, carryoverOldNacht?: number) => ipcRenderer.invoke('year-carryover-set', personId, year, carryoverShifts, carryoverTag, carryoverNacht, note, carryoverWeekend, carryoverOldShifts, carryoverOldTag, carryoverOldNacht),
     onYearCarryoversUpdated: (callback: (data: any) => void) => ipcRenderer.on('year-carryovers-updated', (_event, data) => callback(data)),
     offYearCarryoversUpdated: (callback: (data: any) => void) => ipcRenderer.removeListener('year-carryovers-updated', (_event, data) => callback(data)),
     openItwWindow: () => ipcRenderer.send('open-itw-window'),

@@ -607,7 +607,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       // Feature toggles pro Abteilung speichern
       await (window as any).api.setSetting(`feature_year_carryover_${selectedDepartment}`, featureYearCarryover ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_old_rtw_shifts_${selectedDepartment}`, featureOldRtwShifts ? 'true' : 'false');
-      await (window as any).api.setSetting(`feature_old_rtw_calc_${selectedDepartment}`, featureOldRtwCalc ? 'true' : 'false');
+      await (window as any).api.setSetting(`feature_old_rtw_calc_${selectedDepartment}`, (featureOldRtwCalc && featureYearCarryover) ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_shift_transfers_${selectedDepartment}`, featureShiftTransfers ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_taucher_${selectedDepartment}`, featureTaucher ? 'true' : 'false');
       await (window as any).api.setSetting('feature_taucher', featureTaucher ? 'true' : 'false');
@@ -778,10 +778,12 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   // Lade Features und Rollen pro Abteilung wenn sich selectedDepartment ändert
   useEffect(() => {
     (async () => {
+      let isCarryoverActive = false;
       try {
         // Feature toggles pro Abteilung laden
         const yearCarryover = await (window as any).api.getSetting(`feature_year_carryover_${selectedDepartment}`);
-        setFeatureYearCarryover(yearCarryover === 'true');
+        isCarryoverActive = yearCarryover === 'true';
+        setFeatureYearCarryover(isCarryoverActive);
       } catch { }
       try {
         const oldRtw = await (window as any).api.getSetting(`feature_old_rtw_shifts_${selectedDepartment}`);
@@ -789,7 +791,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       } catch { }
       try {
         const oldRtwCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${selectedDepartment}`);
-        setFeatureOldRtwCalc(oldRtwCalc === 'true');
+        setFeatureOldRtwCalc(oldRtwCalc === 'true' && isCarryoverActive);
       } catch { }
       try {
         const shiftTransfers = await (window as any).api.getSetting(`feature_shift_transfers_${selectedDepartment}`);
@@ -2229,7 +2231,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                     type="checkbox"
                     id="featureYearCarryover"
                     checked={featureYearCarryover}
-                    onChange={(e) => setFeatureYearCarryover(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setFeatureYearCarryover(checked);
+                      if (!checked) setFeatureOldRtwCalc(false);
+                    }}
                     style={{ marginTop: 2 }}
                   />
                   <label htmlFor="featureYearCarryover" style={{ cursor: 'pointer', margin: 0 }}>
@@ -2264,19 +2270,25 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                 </div>
 
                 {featureOldRtwShifts && (
-                  <div style={{ marginLeft: 36, display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start', padding: '10px 12px', background: '#ffffff', borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                  <div style={{ marginLeft: 36, display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start', padding: '10px 12px', background: featureYearCarryover ? '#ffffff' : '#f1f5f9', borderRadius: 6, border: '1px solid #cbd5e1', opacity: featureYearCarryover ? 1 : 0.75 }}>
                     <input
                       type="checkbox"
                       id="featureOldRtwCalc"
-                      checked={featureOldRtwCalc}
+                      checked={featureOldRtwCalc && featureYearCarryover}
+                      disabled={!featureYearCarryover}
                       onChange={(e) => setFeatureOldRtwCalc(e.target.checked)}
-                      style={{ marginTop: 2 }}
+                      style={{ marginTop: 2, cursor: featureYearCarryover ? 'pointer' : 'not-allowed' }}
                     />
-                    <label htmlFor="featureOldRtwCalc" style={{ cursor: 'pointer', margin: 0 }}>
+                    <label htmlFor="featureOldRtwCalc" style={{ cursor: featureYearCarryover ? 'pointer' : 'not-allowed', margin: 0 }}>
                       <strong style={{ fontSize: '0.9em', color: '#1e293b' }}>Alte RTW-Schichten in Berechnung einbeziehen</strong>
                       <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 2 }}>
                         Noch zu fahrende Schichten aus dem Altsystem (nach Tag- und Nachtschichten getrennt) werden bei Erfüllung des berechneten Jahressolls sukzessive auf das Soll addiert, bis alle Altschichten abgeleistet wurden.
                       </div>
+                      {!featureYearCarryover && (
+                        <div style={{ fontSize: '0.8em', color: '#b45309', marginTop: 4, fontWeight: 500 }}>
+                          Hinweis: Diese Option kann nur aktiviert werden, wenn „Jahresübertrag aktivieren (Kein Nullen zum Jahresende)“ aktiv ist. Andernfalls werden die Altschichten nur ohne Berechnung angezeigt.
+                        </div>
+                      )}
                     </label>
                   </div>
                 )}
