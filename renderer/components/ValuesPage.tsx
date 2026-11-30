@@ -1287,7 +1287,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                   boxShadow: '0 2px 4px rgba(0,0,0,0.05)'
                 }}
               >
-                PERSÖNLICHE WERTE — STAMMPERSONAL & EINSATZKRÄFTE (Soll | Ist)
+                PERSÖNLICHE WERTE — STAMMPERSONAL & EINSATZKRÄFTE ({Object.keys(oldProgressByPersonId).length > 0 ? 'Soll | Ist | Alt' : 'Soll | Ist'})
               </td>
             </tr>
 
@@ -1340,9 +1340,9 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                       <td
                         key={i}
                         style={styles.td}
-                        title={`${monthNames[i]}: ${fmt(targVal)} Soll | ${fmt(istVal)} Ist (${cellStyle.tooltipExtra})${oldInMonth > 0 ? ` — ${oldInMonth} Altschicht(en) abgeleistet` : ''}`}
+                        title={`${monthNames[i]}: ${fmt(targVal)} Soll | ${fmt(istVal)} Ist (${cellStyle.tooltipExtra})${oldProg && oldProg.initialTotal > 0 ? ` | ${oldInMonth} Altschicht(en) abgeleistet` : ''}`}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                           <span style={{ color: cellStyle.targetColor, fontWeight: cellStyle.targetWeight }}>
                             {targVal ? fmt(targVal) : <span style={{ color: '#94a3b8' }}>0</span>}
                           </span>
@@ -1350,12 +1350,24 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                           <span style={{ color: cellStyle.istColor, fontWeight: cellStyle.istWeight }}>
                             {istVal ? fmt(istVal) : <span style={{ color: targVal === 0 ? '#94a3b8' : '#ef4444', fontWeight: targVal === 0 ? 'normal' : 600 }}>0</span>}
                           </span>
+                          {oldProg && oldProg.initialTotal > 0 && (
+                            <>
+                              <span style={{ color: '#cbd5e1', fontSize: '10px' }}>|</span>
+                              <span
+                                style={{
+                                  color: oldInMonth > 0 ? '#0369a1' : '#94a3b8',
+                                  fontWeight: oldInMonth > 0 ? 700 : 400,
+                                  background: oldInMonth > 0 ? '#e0f2fe' : undefined,
+                                  borderRadius: 3,
+                                  padding: oldInMonth > 0 ? '0 3px' : undefined,
+                                  fontSize: '0.92em'
+                                }}
+                              >
+                                {oldInMonth}
+                              </span>
+                            </>
+                          )}
                         </div>
-                        {oldInMonth > 0 && (
-                          <div style={{ fontSize: '9px', color: '#0369a1', fontWeight: 700, marginTop: 2, textAlign: 'center', background: '#e0f2fe', borderRadius: 3, padding: '1px 3px' }}>
-                            Alt: -{oldInMonth}
-                          </div>
-                        )}
                       </td>
                     );
                   })}
@@ -1367,7 +1379,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                         style={styles.td}
                         title={`Jahressumme ${displayName}: ${fmt(sumTargets)} Soll | ${fmt(sumAssigned)} Ist (${sumStyle.tooltipExtra})${oldProg ? ` | Altschichten: ${oldProg.completedTotal}/${oldProg.initialTotal} abgeleistet (Rest: ${oldProg.remainingTotal})` : ''}`}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                           <span style={{ color: sumTargets > 0 ? 'var(--accent)' : '#94a3b8', fontWeight: 600 }}>
                             {fmt(sumTargets)}
                           </span>
@@ -1375,22 +1387,25 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                           <span style={{ color: sumStyle.istColor, fontWeight: 700 }}>
                             {fmt(sumAssigned)}
                           </span>
+                          {oldProg && oldProg.initialTotal > 0 && (
+                            <>
+                              <span style={{ color: '#cbd5e1', fontSize: '10px' }}>|</span>
+                              <span
+                                style={{
+                                  color: oldProg.remainingTotal === 0 ? '#15803d' : '#b45309',
+                                  fontWeight: 700,
+                                  background: oldProg.remainingTotal === 0 ? '#dcfce7' : '#fef3c7',
+                                  borderRadius: 3,
+                                  padding: '0 4px',
+                                  fontSize: '0.9em',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                {oldProg.completedTotal}/{oldProg.initialTotal}
+                              </span>
+                            </>
+                          )}
                         </div>
-                        {oldProg && oldProg.initialTotal > 0 && (
-                          <div style={{
-                            fontSize: '9px',
-                            color: oldProg.remainingTotal === 0 ? '#15803d' : '#b45309',
-                            fontWeight: 700,
-                            marginTop: 2,
-                            textAlign: 'center',
-                            background: oldProg.remainingTotal === 0 ? '#dcfce7' : '#fef3c7',
-                            borderRadius: 3,
-                            padding: '1px 4px',
-                            whiteSpace: 'nowrap'
-                          }}>
-                            Alt: {oldProg.completedTotal}/{oldProg.initialTotal} (Rest {oldProg.remainingTotal})
-                          </div>
-                        )}
                       </td>
                     );
                   })()}
