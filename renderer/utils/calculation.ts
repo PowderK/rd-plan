@@ -653,7 +653,8 @@ export function calcOldRtwShiftProgress(
         oldRtwShiftsNacht?: number;
     },
     baseYearSoll: number,
-    chronologicalDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }>
+    chronologicalDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }>,
+    carryoverShifts: number = 0
 ): OldRtwShiftProgress {
     let initialTotal = Number(person.old_rtw_shifts ?? person.oldRtwShifts) || 0;
     let initialTag = Number(person.old_rtw_shifts_tag ?? person.oldRtwShiftsTag) || 0;
@@ -681,7 +682,12 @@ export function calcOldRtwShiftProgress(
     }
 
     const totalDriven = chronologicalDrivenShifts.length;
-    if (totalDriven <= baseYearSoll) {
+    const effectiveBaseSoll = Math.max(0, baseYearSoll - carryoverShifts);
+    let completedTotal = Math.min(initialTotal, Math.max(0, carryoverShifts - baseYearSoll));
+    let completedTag = 0;
+    let completedNacht = 0;
+
+    if (totalDriven <= effectiveBaseSoll && completedTotal === 0) {
         return {
             initialTag,
             initialNacht,
@@ -696,13 +702,9 @@ export function calcOldRtwShiftProgress(
         };
     }
 
-    // Die ersten baseYearSoll Schichten decken das reguläre Jahressoll ab.
+    // Die ersten effectiveBaseSoll Schichten decken das reguläre Jahressoll (inkl. Vorjahresübertrag) ab.
     // Jede darüber hinaus gefahrene Schicht zählt für den Abbau der Altschichten (Gesamtzahl und/oder Überhang).
-    let completedTotal = 0;
-    let completedTag = 0;
-    let completedNacht = 0;
-
-    for (let i = baseYearSoll; i < totalDriven; i++) {
+    for (let i = effectiveBaseSoll; i < totalDriven; i++) {
         const s = chronologicalDrivenShifts[i];
         let wasRelevant = false;
 

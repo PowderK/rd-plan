@@ -364,7 +364,12 @@ export async function calculateYearEndCarryovers(
                 }
 
                 if (isShift) {
-                    personDrivenShifts.push({ date: iso, isTag, isNacht });
+                    if (isTag && isNacht) {
+                        personDrivenShifts.push({ date: iso, isTag: true, isNacht: false });
+                        personDrivenShifts.push({ date: iso, isTag: false, isNacht: true });
+                    } else {
+                        personDrivenShifts.push({ date: iso, isTag, isNacht });
+                    }
 
                     // Prüfe Wochenendschicht
                     const dow = new Date(iso).getDay();
@@ -416,13 +421,13 @@ export async function calculateYearEndCarryovers(
 
         personDrivenShifts.sort((a, b) => a.date.localeCompare(b.date));
 
+        const prevC = prevCarryoversMap[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
         let oldRtwProgress: OldRtwShiftProgress | undefined = undefined;
         if (featureOldRtwCalc) {
-            oldRtwProgress = calcOldRtwShiftProgress(p, baseYearSoll, personDrivenShifts);
+            oldRtwProgress = calcOldRtwShiftProgress(p, baseYearSoll, personDrivenShifts, prevC.shifts);
         }
 
         const effectiveSoll = baseYearSoll + (oldRtwProgress?.addedToSoll || 0);
-        const prevC = prevCarryoversMap[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
 
         // 1. Tag- und Nacht-Soll (RTW/NEF ist im Jahresmittel 50/50 verteilt)
         const targetTag = Math.round(effectiveSoll / 2);

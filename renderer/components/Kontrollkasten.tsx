@@ -24,6 +24,7 @@ interface KontrollkastenItem {
   itw: number;
   weekend?: number;
   total: number;
+  drivenYear?: number;
   tag?: number;
   nacht?: number;
   rest: number;
@@ -321,7 +322,7 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                       const oldSollStr = oldTotal > 0 ? ` + ${oldTotal} Altschichten = ${it.effectiveYearSoll}` : '';
                       const carryoverStr = it.carryover ? ` | Übertrag Vorjahr: ${it.carryover > 0 ? `+${it.carryover}` : it.carryover}` : '';
                       return `${it.name} Jahressaldo (Gesamt): ${it.rest > 0 ? `+${it.rest}` : it.rest} Schichten\n` +
-                        `(Geleistet: ${it.total || 0} | Jahressoll: ${it.baseYearSoll ?? '–'}${oldSollStr}${carryoverStr})`;
+                        `(Geleistet: ${it.drivenYear ?? it.total ?? 0} | Jahressoll: ${it.baseYearSoll ?? '–'}${oldSollStr}${carryoverStr})`;
                     })()}
                     style={{ ...restStyle, textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, cursor: 'help' }}
                   >
