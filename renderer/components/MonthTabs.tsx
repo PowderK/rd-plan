@@ -2202,7 +2202,12 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                 }
                             }
 
-                            personDrivenShifts.push({ date: iso, isTag, isNacht });
+                            if (isTag && isNacht) {
+                                personDrivenShifts.push({ date: iso, isTag: true, isNacht: false });
+                                personDrivenShifts.push({ date: iso, isTag: false, isNacht: true });
+                            } else {
+                                personDrivenShifts.push({ date: iso, isTag, isNacht });
+                            }
 
                             let matchesWeekend = false;
                             const isHolidayDate = holidays.has(iso);
@@ -2238,9 +2243,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 // Sortiere gefahrene Schichten chronologisch für alte RTW-Schichten Berechnung
                 personDrivenShifts.sort((a, b) => a.date.localeCompare(b.date));
                 const baseYearSoll = targetYearMap[key] || 0;
+                const carryoverObj = featureYearCarryover ? (yearCarryovers[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 }) : { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
                 let oldRtwProgress: OldRtwShiftProgress | undefined = undefined;
-                if (featureOldRtwCalc) {
-                    oldRtwProgress = calcOldRtwShiftProgress(p as any, baseYearSoll, personDrivenShifts);
+                if (featureOldRtwCalc || featureOldRtwShifts) {
+                    oldRtwProgress = calcOldRtwShiftProgress(p as any, baseYearSoll, personDrivenShifts, carryoverObj.shifts);
                     oldRtwProgressMap[key] = oldRtwProgress;
                 }
 
@@ -2252,7 +2258,6 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 const oldNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
                 oldRtwTagNightMap[key] = { tag: oldTag, nacht: oldNacht };
 
-                const carryoverObj = featureYearCarryover ? (yearCarryovers[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 }) : { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
                 drivenYearMap[key] = sumDrivenY;
                 // Tag/Nacht-Wippe bezieht Vorjahres-Übertrag UND Altschichten-Überhang mit ein
                 perPersonRtwTagNightYear[key] = {
@@ -3954,6 +3959,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             lpal,
                                             taucher,
                                             total,
+                                            drivenYear: drivenYearMap[key] || 0,
                                             oldRtwShifts,
                                             oldRtwTag: oldTn.tag,
                                             oldRtwNacht: oldTn.nacht,
@@ -4509,6 +4515,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             lpal,
                                             taucher,
                                             total,
+                                            drivenYear: drivenYearMap[key] || 0,
                                             oldRtwShifts,
                                             oldRtwTag: oldTn.tag,
                                             oldRtwNacht: oldTn.nacht,
