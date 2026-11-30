@@ -1033,6 +1033,15 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
     if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_weekend')) {
         await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_weekend INTEGER DEFAULT 0");
     }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_shifts')) {
+        await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_shifts INTEGER DEFAULT NULL");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_tag')) {
+        await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_tag INTEGER DEFAULT 0");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_nacht')) {
+        await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_nacht INTEGER DEFAULT 0");
+    }
 
     await db.exec(`
         CREATE TABLE IF NOT EXISTS guests (
@@ -3820,19 +3829,28 @@ export const setYearCarryover = async (
     carryoverTag: number = 0,
     carryoverNacht: number = 0,
     note: string = '',
-    carryoverWeekend: number = 0
+    carryoverWeekend: number = 0,
+    carryoverOldShifts?: number | null,
+    carryoverOldTag?: number,
+    carryoverOldNacht?: number
 ): Promise<void> => {
+    const oldShiftsVal = carryoverOldShifts === undefined ? null : carryoverOldShifts;
+    const oldTagVal = carryoverOldTag === undefined ? null : carryoverOldTag;
+    const oldNachtVal = carryoverOldNacht === undefined ? null : carryoverOldNacht;
     await db.run(
-        `INSERT INTO year_carryovers (person_id, year, carryover_shifts, carryover_tag, carryover_nacht, carryover_weekend, note, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        `INSERT INTO year_carryovers (person_id, year, carryover_shifts, carryover_tag, carryover_nacht, carryover_weekend, carryover_old_shifts, carryover_old_tag, carryover_old_nacht, note, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 0), COALESCE(?, 0), ?, CURRENT_TIMESTAMP)
          ON CONFLICT(person_id, year) DO UPDATE SET
             carryover_shifts = excluded.carryover_shifts,
             carryover_tag = excluded.carryover_tag,
             carryover_nacht = excluded.carryover_nacht,
             carryover_weekend = excluded.carryover_weekend,
+            carryover_old_shifts = COALESCE(excluded.carryover_old_shifts, year_carryovers.carryover_old_shifts),
+            carryover_old_tag = COALESCE(?, year_carryovers.carryover_old_tag),
+            carryover_old_nacht = COALESCE(?, year_carryovers.carryover_old_nacht),
             note = excluded.note,
             updated_at = CURRENT_TIMESTAMP`,
-        [personId, year, carryoverShifts, carryoverTag, carryoverNacht, carryoverWeekend, note]
+        [personId, year, carryoverShifts, carryoverTag, carryoverNacht, carryoverWeekend, oldShiftsVal, oldTagVal, oldNachtVal, note, oldTagVal, oldNachtVal]
     );
 };
 

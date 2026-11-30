@@ -76,7 +76,7 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
         try {
             for (const c of candidates) {
                 const weToSave = includeWeekend ? c.carryoverWeekend : 0;
-                // Speichere in year_carryovers
+                // Speichere in year_carryovers (inkl. strikt getrennter Rest-Altschichten für das Zieljahr, ohne das Vorjahr zu überschreiben)
                 await api.setYearCarryover?.(
                     c.personId,
                     targetYear,
@@ -84,21 +84,11 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                     c.finalRestTag,
                     c.finalRestNacht,
                     `Übertrag aus ${prevYear}`,
-                    weToSave
+                    weToSave,
+                    updateOldShifts ? c.remainingOldTotal : undefined,
+                    updateOldShifts ? c.remainingOldTag : undefined,
+                    updateOldShifts ? c.remainingOldNacht : undefined
                 );
-
-                // Wenn gewünscht, aktualisiere die offenen alten RTW-Schichten auf Personalebene
-                if (updateOldShifts) {
-                    try {
-                        const person = await api.getPerson?.(c.personId);
-                        if (person) {
-                            person.old_rtw_shifts_tag = c.remainingOldTag;
-                            person.old_rtw_shifts_nacht = c.remainingOldNacht;
-                            person.old_rtw_shifts = c.remainingOldTotal;
-                            await api.updatePerson?.(person);
-                        }
-                    } catch { }
-                }
             }
 
             alert(`Jahresübertrag (inkl. Tag/Nacht & WE) für ${candidates.length} Mitarbeiter aus dem Jahr ${prevYear} erfolgreich in das Jahr ${targetYear} übernommen!`);

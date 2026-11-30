@@ -583,9 +583,10 @@ const EditPerson: React.FC = () => {
           const oldRtwFeat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${currentDept}`);
           setShowOldRtwShiftsFeature(oldRtwFeat === 'true' || oldRtwFeat === true);
           const oldRtwCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${currentDept}`);
-          setShowOldRtwCalcFeature(oldRtwCalc === 'true' || oldRtwCalc === true);
           const carryFeat = await (window as any).api.getSetting(`feature_year_carryover_${currentDept}`);
-          setShowYearCarryoverFeature(carryFeat === 'true' || carryFeat === true);
+          const isCarryActive = carryFeat === 'true' || carryFeat === true;
+          setShowYearCarryoverFeature(isCarryActive);
+          setShowOldRtwCalcFeature((oldRtwCalc === 'true' || oldRtwCalc === true) && isCarryActive);
           if (carryFeat === 'true' || carryFeat === true) {
             try {
               const list = await (window as any).api?.getYearCarryoversForPerson?.(id);
@@ -1356,7 +1357,9 @@ const EditPerson: React.FC = () => {
         <div style={{ padding: '4px 0', display: 'flex', flexDirection: 'column', gap: 20 }}>
 
           {/* BEREICH 1: ALTE RTW-SCHICHTEN (EINMALIGE ÜBERNAHME AUS ALTSYSTEM) */}
-          {showOldRtwShiftsFeature && (
+          {showOldRtwShiftsFeature && (() => {
+            const hasYearCarryover = carryoverColumns.length > 0;
+            return (
             <div style={{ padding: 14, border: '1px solid #bbf7d0', borderRadius: 8, background: '#f0fdf4' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
                 <div>
@@ -1364,10 +1367,10 @@ const EditPerson: React.FC = () => {
                     <span>📦</span> Alte RTW-Schichten (Einmalige Übernahme aus Altsystem)
                   </h3>
                   <div style={{ fontSize: 12, color: '#15803d', marginTop: 3 }}>
-                    Wird einmalig bei der Umstellung aus dem vorherigen System erfasst. Noch zu fahrende Schichten werden bei Erfüllung des berechneten Jahressolls sukzessive auf das Soll addiert.
+                    Wird einmalig bei der Umstellung im ersten Jahr (ohne Vorjahresübertrag) erfasst. Noch zu fahrende Schichten werden bei Erfüllung des berechneten Jahressolls sukzessive auf das Soll addiert.
                   </div>
                 </div>
-                {(oldRtwShiftsTag > 0 || oldRtwShiftsNacht > 0 || oldRtwShifts > 0) && (
+                {!hasYearCarryover && (oldRtwShiftsTag > 0 || oldRtwShiftsNacht > 0 || oldRtwShifts > 0) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1384,8 +1387,14 @@ const EditPerson: React.FC = () => {
                 )}
               </div>
 
+              {hasYearCarryover && (
+                <div style={{ padding: '8px 10px', marginBottom: 10, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, fontSize: 12, color: '#92400e' }}>
+                  🔒 Es liegt bereits ein Jahresübertrag aus dem Vorjahr vor. Altschichten können nur im ersten Jahr (ohne Vorjahresübertrag) neu eingetragen werden; offene Altschichten werden beim Jahreswechsel automatisch fortgeführt.
+                </div>
+              )}
+
               {showOldRtwCalcFeature ? (
-                <div>
+                <div style={{ opacity: hasYearCarryover ? 0.7 : 1 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr', gap: 12, alignItems: 'center' }}>
                     <div>
                       <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
@@ -1393,6 +1402,7 @@ const EditPerson: React.FC = () => {
                       </label>
                       <input
                         type="number"
+                        disabled={hasYearCarryover}
                         value={oldRtwShifts === 0 ? '' : oldRtwShifts}
                         onChange={e => {
                           const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
@@ -1400,7 +1410,7 @@ const EditPerson: React.FC = () => {
                         }}
                         min="0"
                         placeholder="0"
-                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
+                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: hasYearCarryover ? '#f1f5f9' : '#fff' }}
                       />
                     </div>
                     <div>
@@ -1409,6 +1419,7 @@ const EditPerson: React.FC = () => {
                       </label>
                       <input
                         type="number"
+                        disabled={hasYearCarryover}
                         value={oldRtwShiftsTag === 0 ? '' : oldRtwShiftsTag}
                         onChange={e => {
                           const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
@@ -1419,7 +1430,7 @@ const EditPerson: React.FC = () => {
                         }}
                         min="0"
                         placeholder="0"
-                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
+                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: hasYearCarryover ? '#f1f5f9' : '#fff' }}
                       />
                     </div>
                     <div>
@@ -1428,6 +1439,7 @@ const EditPerson: React.FC = () => {
                       </label>
                       <input
                         type="number"
+                        disabled={hasYearCarryover}
                         value={oldRtwShiftsNacht === 0 ? '' : oldRtwShiftsNacht}
                         onChange={e => {
                           const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
@@ -1438,7 +1450,7 @@ const EditPerson: React.FC = () => {
                         }}
                         min="0"
                         placeholder="0"
-                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: '#fff' }}
+                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: hasYearCarryover ? '#f1f5f9' : '#fff' }}
                       />
                     </div>
                     <div>
@@ -1455,17 +1467,18 @@ const EditPerson: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, opacity: hasYearCarryover ? 0.7 : 1 }}>
                   <label style={{ fontSize: 13, color: '#166534', fontWeight: 500 }}>
                     Alte Schichten gesamt:
                   </label>
                   <input
                     type="number"
+                    disabled={hasYearCarryover}
                     value={oldRtwShifts === 0 ? '' : oldRtwShifts}
                     onChange={(e) => setOldRtwShifts(e.target.value === '' ? 0 : Number(e.target.value))}
                     min="0"
                     placeholder="0"
-                    style={{ width: 100, padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, background: '#fff' }}
+                    style={{ width: 100, padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, background: hasYearCarryover ? '#f1f5f9' : '#fff' }}
                   />
                   <span style={{ fontSize: 12, color: '#15803d' }}>
                     (Wird im Dienstplan angezeigt, aber nicht zur aktuellen Ist-Berechnung addiert)
@@ -1473,7 +1486,8 @@ const EditPerson: React.FC = () => {
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* BEREICH 2: JÄHRLICHE SCHICHTÜBERNAHMEN (JAHRESÜBERTRAG) */}
           {showYearCarryoverFeature && (
