@@ -325,8 +325,8 @@ export const YearCarryoverModal: React.FC<YearCarryoverModalProps> = ({
                                                             )}
                                                         </td>
                                                         {includeWeekend && (
-                                                            <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600, color: '#0369a1' }}>
-                                                                🏖️ {c.carryoverWeekend} <small style={{ color: '#64748b' }}>({c.prevWeekendShifts} in {prevYear})</small>
+                                                            <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600, color: c.carryoverWeekend > 0 ? '#15803d' : c.carryoverWeekend < 0 ? '#dc2626' : '#64748b' }}>
+                                                                🏖️ {c.carryoverWeekend > 0 ? `+${c.carryoverWeekend}` : c.carryoverWeekend} <small style={{ color: '#64748b', fontWeight: 400 }}>({c.prevWeekendShifts} in {prevYear})</small>
                                                             </td>
                                                         )}
                                                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
