@@ -165,8 +165,11 @@ function usePersonnel(year: number, departmentName?: string) {
           taucherMonthly,
           rettungsdienst: rettungsdienstMonthly.some(Boolean),
           rettungsdienstMonthly,
-          deptActiveMonthly
-        };
+          deptActiveMonthly,
+          old_rtw_shifts: Number(p.old_rtw_shifts) || 0,
+          old_rtw_shifts_tag: Number(p.old_rtw_shifts_tag) || 0,
+          old_rtw_shifts_nacht: Number(p.old_rtw_shifts_nacht) || 0
+        } as any;
       });
 
       setList(mapped);
