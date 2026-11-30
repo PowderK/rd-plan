@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { buildVehicleActivationMap, calculateTargets, calcOldRtwShiftProgress, OldRtwShiftProgress } from '../utils/calculation';
+import { calculateYearEndCarryovers } from '../utils/carryoverCalculator';
 import { rosterReleasedSettingKey } from '../utils/rosterRelease';
 import { isVehicleActiveOnDate } from '../utils/vehiclePeriods';
 import { parseItwDay, normalizeDeptCode, getDeptColorScheme } from '../utils/itwPatternUtils';
@@ -151,6 +152,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
     const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
     const [yearCarryovers, setYearCarryovers] = useState<Record<number, { shifts: number; tag: number; nacht: number; weekend: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }>>({});
+    const [prevYearOldRemainingMap, setPrevYearOldRemainingMap] = useState<Record<number, { oldShifts: number; oldTag: number; oldNacht: number }>>({});
     // Schichtübernahmen
     const [shiftTransfers, setShiftTransfers] = useState<any[]>([]);
     const [azubiAutoState, setAzubiAutoState] = useState<ShiftSummary[] | null>(null);
@@ -866,6 +868,47 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             (window as any).api?.offYearCarryoversUpdated?.(reloadVehiclesAndSettings);
         };
     }, [year, departmentName]);
+
+    // In Folgejahren (z. B. 2027 nach 2026) automatisch offene Rest-Altschichten aus dem Vorjahr ermitteln,
+    // falls für das Zieljahr noch kein expliziter Übertrag mit Rest-Altschichten gespeichert wurde.
+    useEffect(() => {
+        let cancelled = false;
+        const minPlanningYear = availableYears.length > 0 ? Math.min(...availableYears) : year;
+        const isSubsequentYear = year > minPlanningYear;
+
+        if (!isSubsequentYear || !featureOldRtwShifts || !featureOldRtwCalc || !featureYearCarryover) {
+            setPrevYearOldRemainingMap({});
+            return;
+        }
+
+        const hasExplicitOldOverrides = Object.values(yearCarryovers || {}).some(
+            (c) => c && c.oldShifts !== null && c.oldShifts !== undefined
+        );
+        if (hasExplicitOldOverrides) {
+            setPrevYearOldRemainingMap({});
+            return;
+        }
+
+        (async () => {
+            try {
+                const list = await calculateYearEndCarryovers(year - 1, departmentName || '1. Abteilung', year);
+                if (cancelled || !Array.isArray(list)) return;
+                const map: Record<number, { oldShifts: number; oldTag: number; oldNacht: number }> = {};
+                list.forEach((c) => {
+                    map[c.personId] = {
+                        oldShifts: c.remainingOldTotal,
+                        oldTag: c.remainingOldTag,
+                        oldNacht: c.remainingOldNacht,
+                    };
+                });
+                setPrevYearOldRemainingMap(map);
+            } catch {
+                if (!cancelled) setPrevYearOldRemainingMap({});
+            }
+        })();
+
+        return () => { cancelled = true; };
+    }, [year, availableYears, departmentName, featureOldRtwShifts, featureOldRtwCalc, featureYearCarryover, yearCarryovers]);
 
     // Synchronisiere currentMonth mit window-Objekt für Dienstplan
     useEffect(() => {
@@ -2084,6 +2127,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             const effectiveYearSollMap: Record<string, number> = {};
             const oldRtwProgressMap: Record<string, OldRtwShiftProgress> = {};
             const oldRtwTagNightMap: Record<string, { tag: number; nacht: number }> = {};
+            const effectiveOldInitialMap: Record<string, number> = {};
             const yearCarryoversMap: Record<string, { shifts: number; tag: number; nacht: number; weekend: number }> = {};
             const perPersonAssignedWeightedInMonth: Record<string, number> = {};
             const perPersonNefInMonth: Record<string, number> = {};
@@ -2260,7 +2304,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
 
                 // Wenn für dieses Jahr bereits ein Jahresübertrag mit Rest-Altschichten existiert,
                 // gelten die aus dem Vorjahr fortgeführten Rest-Altschichten (strikt getrennt vom regulären Übertrag).
+                const minPlanningYear = availableYears.length > 0 ? Math.min(...availableYears) : year;
+                const isSubsequentYear = year > minPlanningYear;
                 const hasYearOldOverride = carryoverObj.oldShifts !== null && carryoverObj.oldShifts !== undefined;
+                const fallbackPrevOld = prevYearOldRemainingMap[p.id];
                 const effectiveOldPerson = hasYearOldOverride
                     ? {
                         ...(p as any),
@@ -2268,7 +2315,22 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         old_rtw_shifts_tag: carryoverObj.oldTag || 0,
                         old_rtw_shifts_nacht: carryoverObj.oldNacht || 0,
                     }
-                    : (p as any);
+                    : (isSubsequentYear
+                        ? (fallbackPrevOld && featureYearCarryover
+                            ? {
+                                ...(p as any),
+                                old_rtw_shifts: fallbackPrevOld.oldShifts,
+                                old_rtw_shifts_tag: fallbackPrevOld.oldTag,
+                                old_rtw_shifts_nacht: fallbackPrevOld.oldNacht,
+                            }
+                            : {
+                                ...(p as any),
+                                old_rtw_shifts: 0,
+                                old_rtw_shifts_tag: 0,
+                                old_rtw_shifts_nacht: 0,
+                            })
+                        : (p as any));
+                effectiveOldInitialMap[key] = Number(effectiveOldPerson.old_rtw_shifts) || 0;
 
                 const isOldRtwCalcActive = featureOldRtwCalc && featureYearCarryover;
                 let oldRtwProgress: OldRtwShiftProgress | undefined = undefined;
@@ -2391,6 +2453,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 effectiveYearSollMap,
                 oldRtwProgressMap,
                 oldRtwTagNightMap,
+                effectiveOldInitialMap,
                 yearCarryoversMap,
                 drivenYearMap,
                 allocTargetsInMonth,
@@ -2412,7 +2475,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         rtwVehicles, nefVehicles, rtwActivations, nefActivations, rtwVehiclePeriods, nefVehiclePeriods, department,
         deptPatternSeqs, hlfbPeriodsByPerson, hlfbPercentage, shiftTransfers, currentMonth, holidays,
         weekendFridayDay, weekendFridayNight, weekendSaturdayDay, weekendSaturdayNight, weekendSundayDay, weekendSundayNight,
-        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, featureYearCarryover, yearCarryovers, getNefAssistWeight]);
+        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap, getNefAssistWeight]);
 
     // "Wer ist dran?" – Öffnet das Nachrücker-Modal für den gewählten Slot
     const handleOpenWhoIsNext = useCallback(async (slotId: string, dateStr: string, dayOfYear: number, vehicleName: string, currentValue: string, nefShiftMode?: 'tag' | 'nacht' | '24h') => {
@@ -2438,6 +2501,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             targetYearMap = {},
             effectiveYearSollMap = {},
             oldRtwProgressMap = {},
+            effectiveOldInitialMap = {},
             yearCarryoversMap = {},
             drivenYearMap = {}
         } = sharedTargets || {};
@@ -2450,7 +2514,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             const carryover = typeof carryoverObj === 'object' ? carryoverObj.shifts : (Number(carryoverObj) || 0);
             const oldProg = oldRtwProgressMap[key];
             const remainingOld = (featureOldRtwCalc && featureYearCarryover)
-                ? (oldProg ? oldProg.remainingTotal : ((carryoverObj as any).oldShifts !== null && (carryoverObj as any).oldShifts !== undefined ? (carryoverObj as any).oldShifts : (Number((p as any).old_rtw_shifts) || 0)))
+                ? (oldProg ? oldProg.remainingTotal : (effectiveOldInitialMap[key] ?? 0))
                 : 0;
             const deficit = cumTarget - cumDriven - carryover + remainingOld;
             const yearSoll = effectiveYearSollMap[key] ?? (targetYearMap[key] || 0);
@@ -3920,6 +3984,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         effectiveYearSollMap = {},
                                         oldRtwProgressMap = {},
                                         oldRtwTagNightMap = {},
+                                        effectiveOldInitialMap = {},
                                         yearCarryoversMap = {},
                                         drivenYearMap = {},
                                         allocTargetsInMonth = {},
@@ -3958,7 +4023,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const ue50 = (p as any).ue50Monthly ? !!(p as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[p.id]?.[currentMonth];
                                         const lpal = (p as any).lpalMonthly ? !!(p as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[p.id]?.[currentMonth];
                                         const taucher = featureTaucher ? ((p as any).taucherMonthly ? !!(p as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[p.id]?.[currentMonth]) : false;
-                                        const oldRtwShifts = oldRtwProg ? oldRtwProg.remainingTotal : ((carryoverObj as any).oldShifts !== null && (carryoverObj as any).oldShifts !== undefined ? (carryoverObj as any).oldShifts : ((p as any).old_rtw_shifts || (p as any).oldRtwShifts || 0));
+                                        const oldRtwShifts = oldRtwProg ? oldRtwProg.remainingTotal : (effectiveOldInitialMap[key] ?? 0);
                                         const remainingOldShifts = (featureOldRtwCalc && featureYearCarryover && !ue50 && !lpal) ? oldRtwShifts : 0;
                                         // Kumulative Differenz bis aktuellen Monat inkl. Altschichten-Nachholbedarf
                                         const cumTarget = targetCumulativeMap?.[key] || 0;
@@ -4486,6 +4551,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         effectiveYearSollMap = {},
                                         oldRtwProgressMap = {},
                                         oldRtwTagNightMap = {},
+                                        effectiveOldInitialMap = {},
                                         yearCarryoversMap = {},
                                         drivenYearMap = {},
                                         allocTargetsInMonth = {},
@@ -4522,7 +4588,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const ue50 = (p as any).ue50Monthly ? !!(p as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[p.id]?.[currentMonth];
                                         const lpal = (p as any).lpalMonthly ? !!(p as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[p.id]?.[currentMonth];
                                         const taucher = featureTaucher ? ((p as any).taucherMonthly ? !!(p as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[p.id]?.[currentMonth]) : false;
-                                        const oldRtwShifts = oldRtwProg ? oldRtwProg.remainingTotal : ((carryoverObj as any).oldShifts !== null && (carryoverObj as any).oldShifts !== undefined ? (carryoverObj as any).oldShifts : ((p as any).old_rtw_shifts || (p as any).oldRtwShifts || 0));
+                                        const oldRtwShifts = oldRtwProg ? oldRtwProg.remainingTotal : (effectiveOldInitialMap[key] ?? 0);
                                         const remainingOldShifts = (featureOldRtwCalc && featureYearCarryover && !ue50 && !lpal) ? oldRtwShifts : 0;
                                         // Kumulative Differenz bis aktuellen Monat inkl. Altschichten-Nachholbedarf
                                         const cumTarget = targetCumulativeMap?.[key] || 0;
