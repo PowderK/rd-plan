@@ -1791,6 +1791,13 @@ export class DatabaseManager {
       await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts_nacht INTEGER DEFAULT 0");
       await db.exec("UPDATE personnel SET old_rtw_shifts_nacht = 0 WHERE old_rtw_shifts_nacht IS NULL");
     }
+    if (!personnelCols.some((c: any) => c.name === 'old_rtw_years')) {
+      await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_years INTEGER DEFAULT 1");
+      await db.exec("UPDATE personnel SET old_rtw_years = 1 WHERE old_rtw_years IS NULL");
+    }
+    if (!personnelCols.some((c: any) => c.name === 'old_rtw_start_year')) {
+      await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_start_year INTEGER DEFAULT NULL");
+    }
 
     // Migration: add 'carryover_weekend' and old-shift carryover columns to year_carryovers if missing
     const yearCarryoverCols = await db.all("PRAGMA table_info('year_carryovers')");
@@ -3080,6 +3087,8 @@ export class DatabaseManager {
               oldRtwShifts: r.old_rtw_shifts || 0,
               oldRtwShiftsTag: r.old_rtw_shifts_tag || 0,
               oldRtwShiftsNacht: r.old_rtw_shifts_nacht || 0,
+              oldRtwYears: r.old_rtw_years || 1,
+              oldRtwStartYear: r.old_rtw_start_year ?? null,
               department: personDept
             };
 

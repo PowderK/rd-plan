@@ -257,6 +257,8 @@ const EinteilungPage: React.FC<{ departmentName?: string }> = ({ departmentName 
             oldRtwShifts: person.old_rtw_shifts || 0, // Aus Altsystem
             oldRtwShiftsTag: person.old_rtw_shifts_tag || 0,
             oldRtwShiftsNacht: person.old_rtw_shifts_nacht || 0,
+            oldRtwYears: person.old_rtw_years || 1,
+            oldRtwStartYear: person.old_rtw_start_year ?? null,
             hlfbMonthly,
             ue50Monthly,
             lpalMonthly,

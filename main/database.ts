@@ -261,6 +261,13 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
             await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts_nacht INTEGER DEFAULT 0");
             await db.exec("UPDATE personnel SET old_rtw_shifts_nacht = 0 WHERE old_rtw_shifts_nacht IS NULL");
         }
+        if (!colsAfter.some((c: any) => c.name === 'old_rtw_years')) {
+            await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_years INTEGER DEFAULT 1");
+            await db.exec("UPDATE personnel SET old_rtw_years = 1 WHERE old_rtw_years IS NULL");
+        }
+        if (!colsAfter.some((c: any) => c.name === 'old_rtw_start_year')) {
+            await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_start_year INTEGER DEFAULT NULL");
+        }
 
         // Migration: add 'birthDate' if missing
         if (!colsAfter.some((c: any) => c.name === 'birthDate')) {
@@ -1218,27 +1225,31 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
 
 export const addPersonnel = async (db: AsyncDB, person: any) => {
     // Contact fields removed
-    const { name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, oldRtwShifts, oldRtwShiftsTag, oldRtwShiftsNacht, department, birthDate } = person;
-    const tag = Number(oldRtwShiftsTag) || 0;
-    const nacht = Number(oldRtwShiftsNacht) || 0;
-    const totalOld = Number(oldRtwShifts) || 0;
+    const { name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, oldRtwShifts, oldRtwShiftsTag, oldRtwShiftsNacht, oldRtwYears, oldRtwStartYear, department, birthDate } = person;
+    const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
+    const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
+    const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
+    const yearsOld = Math.max(1, Number(oldRtwYears ?? person.old_rtw_years) || 1);
+    const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
 
     return await db.run(
-        'INSERT INTO personnel (name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, old_rtw_shifts, old_rtw_shifts_tag, old_rtw_shifts_nacht, department, birthDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [name, vorname, active !== false ? 1 : 0, teilzeit || 0, fahrzeugfuehrer ? 1 : 0, fahrzeugfuehrerHLFB ? 1 : 0, nef ? 1 : 0, itwMaschinist ? 1 : 0, itwFahrzeugfuehrer ? 1 : 0, sort || 0, personnelNumber || null, roleId || null, totalOld, tag, nacht, department || '1. Abteilung', birthDate || null]
+        'INSERT INTO personnel (name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, old_rtw_shifts, old_rtw_shifts_tag, old_rtw_shifts_nacht, old_rtw_years, old_rtw_start_year, department, birthDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [name, vorname, active !== false ? 1 : 0, teilzeit || 0, fahrzeugfuehrer ? 1 : 0, fahrzeugfuehrerHLFB ? 1 : 0, nef ? 1 : 0, itwMaschinist ? 1 : 0, itwFahrzeugfuehrer ? 1 : 0, sort || 0, personnelNumber || null, roleId || null, totalOld, tag, nacht, yearsOld, startYearOld, department || '1. Abteilung', birthDate || null]
     );
 };
 
 export const updatePersonnel = async (db: AsyncDB, person: any) => {
     // Contact fields removed
-    const { id, name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, personnelNumber, roleId, oldRtwShifts, oldRtwShiftsTag, oldRtwShiftsNacht, department, birthDate } = person;
-    const tag = Number(oldRtwShiftsTag) || 0;
-    const nacht = Number(oldRtwShiftsNacht) || 0;
-    const totalOld = Number(oldRtwShifts) || 0;
+    const { id, name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, personnelNumber, roleId, oldRtwShifts, oldRtwShiftsTag, oldRtwShiftsNacht, oldRtwYears, oldRtwStartYear, department, birthDate } = person;
+    const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
+    const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
+    const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
+    const yearsOld = Math.max(1, Number(oldRtwYears ?? person.old_rtw_years) || 1);
+    const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
 
     await db.run(
-        'UPDATE personnel SET name = ?, vorname = ?, active = ?, teilzeit = ?, fahrzeugfuehrer = ?, fahrzeugfuehrerHLFB = ?, nef = ?, itwMaschinist = ?, itwFahrzeugfuehrer = ?, personnelNumber = ?, roleId = ?, old_rtw_shifts = ?, old_rtw_shifts_tag = ?, old_rtw_shifts_nacht = ?, department = ?, birthDate = ? WHERE id = ?',
-        [name, vorname, active !== false ? 1 : 0, teilzeit || 0, fahrzeugfuehrer ? 1 : 0, fahrzeugfuehrerHLFB ? 1 : 0, nef ? 1 : 0, itwMaschinist ? 1 : 0, itwFahrzeugfuehrer ? 1 : 0, personnelNumber || null, roleId || null, totalOld, tag, nacht, department || '1. Abteilung', birthDate || null, id]
+        'UPDATE personnel SET name = ?, vorname = ?, active = ?, teilzeit = ?, fahrzeugfuehrer = ?, fahrzeugfuehrerHLFB = ?, nef = ?, itwMaschinist = ?, itwFahrzeugfuehrer = ?, personnelNumber = ?, roleId = ?, old_rtw_shifts = ?, old_rtw_shifts_tag = ?, old_rtw_shifts_nacht = ?, old_rtw_years = ?, old_rtw_start_year = ?, department = ?, birthDate = ? WHERE id = ?',
+        [name, vorname, active !== false ? 1 : 0, teilzeit || 0, fahrzeugfuehrer ? 1 : 0, fahrzeugfuehrerHLFB ? 1 : 0, nef ? 1 : 0, itwMaschinist ? 1 : 0, itwFahrzeugfuehrer ? 1 : 0, personnelNumber || null, roleId || null, totalOld, tag, nacht, yearsOld, startYearOld, department || '1. Abteilung', birthDate || null, id]
     );
 };
 

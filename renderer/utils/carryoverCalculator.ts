@@ -1,4 +1,4 @@
-import { buildVehicleActivationMap, calculateTargets, calcOldRtwShiftProgress, OldRtwShiftProgress } from './calculation';
+import { buildVehicleActivationMap, calculateTargets, calcOldRtwShiftProgress, OldRtwShiftProgress, resolveOldRtwShareForYear } from './calculation';
 import {
     yearMonthKey,
     qualificationAppliesInMonth,
@@ -220,6 +220,8 @@ export async function calculateYearEndCarryovers(
 
     const featOldRtwCalcVal = await api.getSetting?.(`feature_old_rtw_calc_${departmentName}`);
     const featureOldRtwCalc = featOldRtwCalcVal === 'true' || featOldRtwCalcVal === true;
+    const defaultOldYearsVal = await api.getSetting?.(`old_rtw_default_years_${departmentName}`);
+    const defaultOldYears = Math.max(1, Number(defaultOldYearsVal) || 1);
 
     const frDay = await api.getSetting?.('weekend_friday_day') === 'true';
     const frNight = await api.getSetting?.('weekend_friday_night') === 'true';
@@ -426,14 +428,21 @@ export async function calculateYearEndCarryovers(
         personDrivenShifts.sort((a, b) => a.date.localeCompare(b.date));
 
         const prevC = prevCarryoversMap[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0, oldShifts: null, oldTag: 0, oldNacht: 0 };
-        const effectiveOldPerson = (prevC.oldShifts !== null && prevC.oldShifts !== undefined)
+        const hasPrevOldOverride = prevC.oldShifts !== null && prevC.oldShifts !== undefined;
+        const prevShare = resolveOldRtwShareForYear(p, prevYear, p.old_rtw_start_year || prevYear, defaultOldYears);
+        const effectiveOldPerson = hasPrevOldOverride
             ? {
                 ...p,
                 old_rtw_shifts: prevC.oldShifts,
                 old_rtw_shifts_tag: prevC.oldTag,
                 old_rtw_shifts_nacht: prevC.oldNacht,
               }
-            : p;
+            : {
+                ...p,
+                old_rtw_shifts: prevShare.total,
+                old_rtw_shifts_tag: prevShare.tag,
+                old_rtw_shifts_nacht: prevShare.nacht,
+              };
         let oldRtwProgress: OldRtwShiftProgress | undefined = undefined;
         if (featureOldRtwCalc) {
             oldRtwProgress = calcOldRtwShiftProgress(effectiveOldPerson, baseYearSoll, personDrivenShifts, prevC.shifts);
@@ -469,11 +478,13 @@ export async function calculateYearEndCarryovers(
             hlfbIds.add(p.id);
         }
 
-        // 5. Offene Altschichten:
-        // Gesamtzahl der offenen Altschichten und getrennt davon der Tag/Nacht-Überhang
-        const remainingOldTotal = oldRtwProgress ? oldRtwProgress.remainingTotal : Number(effectiveOldPerson.old_rtw_shifts || 0);
-        const rawOldTag = oldRtwProgress ? oldRtwProgress.remainingTag : Number(effectiveOldPerson.old_rtw_shifts_tag || 0);
-        const rawOldNacht = oldRtwProgress ? oldRtwProgress.remainingNacht : Number(effectiveOldPerson.old_rtw_shifts_nacht || 0);
+        // 5. Offene Altschichten (Rest aus prevYear + ggf. nächste Jahresrate für targetYear):
+        const nextShare = targetYear
+            ? resolveOldRtwShareForYear(p, targetYear, p.old_rtw_start_year || prevYear, defaultOldYears)
+            : { total: 0, tag: 0, nacht: 0 };
+        const remainingOldTotal = (oldRtwProgress ? oldRtwProgress.remainingTotal : Number(effectiveOldPerson.old_rtw_shifts || 0)) + nextShare.total;
+        const rawOldTag = (oldRtwProgress ? oldRtwProgress.remainingTag : Number(effectiveOldPerson.old_rtw_shifts_tag || 0)) + nextShare.tag;
+        const rawOldNacht = (oldRtwProgress ? oldRtwProgress.remainingNacht : Number(effectiveOldPerson.old_rtw_shifts_nacht || 0)) + nextShare.nacht;
         const oldDiff = rawOldTag - rawOldNacht;
 
         let remainingOldTag = 0;
