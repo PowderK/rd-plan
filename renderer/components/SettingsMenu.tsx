@@ -172,6 +172,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   const [availableVorjahre, setAvailableVorjahre] = useState<Set<number>>(new Set());
   const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
   const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
+  const [oldRtwDefaultYears, setOldRtwDefaultYears] = useState(1);
   const [featureShiftTransfers, setFeatureShiftTransfers] = useState(false);
   const [featureTaucher, setFeatureTaucher] = useState(true);
   const [featureAutoUe50, setFeatureAutoUe50] = useState(true);
@@ -260,6 +261,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       featureYearCarryover,
       featureOldRtwShifts,
       featureOldRtwCalc,
+      oldRtwDefaultYears,
       featureShiftTransfers,
       featureTaucher,
       featureAutoUe50,
@@ -301,6 +303,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
     featureYearCarryover,
     featureOldRtwShifts,
     featureOldRtwCalc,
+    oldRtwDefaultYears,
     featureShiftTransfers,
     featureTaucher,
     featureAutoUe50,
@@ -608,6 +611,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       await (window as any).api.setSetting(`feature_year_carryover_${selectedDepartment}`, featureYearCarryover ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_old_rtw_shifts_${selectedDepartment}`, featureOldRtwShifts ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_old_rtw_calc_${selectedDepartment}`, (featureOldRtwCalc && featureYearCarryover) ? 'true' : 'false');
+      await (window as any).api.setSetting(`old_rtw_default_years_${selectedDepartment}`, String(Math.max(1, Number(oldRtwDefaultYears) || 1)));
       await (window as any).api.setSetting(`feature_shift_transfers_${selectedDepartment}`, featureShiftTransfers ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_taucher_${selectedDepartment}`, featureTaucher ? 'true' : 'false');
       await (window as any).api.setSetting('feature_taucher', featureTaucher ? 'true' : 'false');
@@ -792,6 +796,10 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       try {
         const oldRtwCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${selectedDepartment}`);
         setFeatureOldRtwCalc(oldRtwCalc === 'true' && isCarryoverActive);
+      } catch { }
+      try {
+        const defYears = await (window as any).api.getSetting(`old_rtw_default_years_${selectedDepartment}`);
+        setOldRtwDefaultYears(Math.max(1, Number(defYears) || 1));
       } catch { }
       try {
         const shiftTransfers = await (window as any).api.getSetting(`feature_shift_transfers_${selectedDepartment}`);
@@ -2287,6 +2295,25 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                       {!featureYearCarryover && (
                         <div style={{ fontSize: '0.8em', color: '#b45309', marginTop: 4, fontWeight: 500 }}>
                           Hinweis: Diese Option kann nur aktiviert werden, wenn „Jahresübertrag aktivieren (Kein Nullen zum Jahresende)“ aktiv ist. Andernfalls werden die Altschichten nur ohne Berechnung angezeigt.
+                        </div>
+                      )}
+                      {featureYearCarryover && featureOldRtwCalc && (
+                        <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <label htmlFor="oldRtwDefaultYears" style={{ fontSize: '0.85em', color: '#1e293b', fontWeight: 600 }}>
+                            Standard-Aufteilung über:
+                          </label>
+                          <input
+                            id="oldRtwDefaultYears"
+                            type="number"
+                            min={1}
+                            max={10}
+                            value={oldRtwDefaultYears}
+                            onChange={(e) => setOldRtwDefaultYears(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
+                            style={{ width: 64, padding: '3px 6px', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: '0.9em' }}
+                          />
+                          <span style={{ fontSize: '0.85em', color: '#475569' }}>
+                            Jahr(e) (kann pro Mitarbeiter individuell angepasst werden)
+                          </span>
                         </div>
                       )}
                     </label>

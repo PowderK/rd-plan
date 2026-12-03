@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShiftTransferManager } from './components/ShiftTransferManager';
 import { getFiftiethBirthday } from './utils/personPeriods';
+import { getOldRtwAnnualShare } from './utils/calculation';
 import './styles.css';
 
 interface QualificationPeriod {
@@ -479,6 +480,8 @@ const EditPerson: React.FC = () => {
   const [oldRtwShifts, setOldRtwShifts] = useState<number>(0);
   const [oldRtwShiftsTag, setOldRtwShiftsTag] = useState<number>(0);
   const [oldRtwShiftsNacht, setOldRtwShiftsNacht] = useState<number>(0);
+  const [oldRtwYears, setOldRtwYears] = useState<number>(1);
+  const [oldRtwStartYear, setOldRtwStartYear] = useState<number>(() => (window as any).rdPlanYear || new Date().getFullYear());
   const [showOldRtwShiftsFeature, setShowOldRtwShiftsFeature] = useState(false);
   const [showOldRtwCalcFeature, setShowOldRtwCalcFeature] = useState(false);
   const [showYearCarryoverFeature, setShowYearCarryoverFeature] = useState(false);
@@ -541,6 +544,12 @@ const EditPerson: React.FC = () => {
           setOldRtwShifts(rawOldShifts);
           setOldRtwShiftsTag(normTag);
           setOldRtwShiftsNacht(normNacht);
+          const defYearsSetting = await (window as any).api.getSetting(`old_rtw_default_years_${person.department || department || '1. Abteilung'}`);
+          const defYears = Math.max(1, Number(defYearsSetting) || 1);
+          setOldRtwYears(Math.max(1, Number(person.old_rtw_years) || defYears));
+          if (person.old_rtw_start_year) {
+            setOldRtwStartYear(Number(person.old_rtw_start_year));
+          }
           setActive(person.active !== 0 && person.active !== false);
         } else {
           // console.error('Person not found for ID:', id);
@@ -682,7 +691,9 @@ const EditPerson: React.FC = () => {
         roleId,
         oldRtwShifts: oldRtwShifts,
         oldRtwShiftsTag,
-        oldRtwShiftsNacht
+        oldRtwShiftsNacht,
+        oldRtwYears: Math.max(1, Number(oldRtwYears) || 1),
+        oldRtwStartYear: oldRtwShifts > 0 || oldRtwShiftsTag > 0 || oldRtwShiftsNacht > 0 ? oldRtwStartYear : null
       });
       if (showYearCarryoverFeature && (window as any).api?.setYearCarryover) {
         for (const col of carryoverColumns) {
@@ -1462,6 +1473,49 @@ const EditPerson: React.FC = () => {
                       </div>
                     </div>
                   </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10, alignItems: 'center' }}>
+                    <div>
+                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
+                        Aufteilen auf (Jahre):
+                      </label>
+                      <input
+                        type="number"
+                        disabled={hasYearCarryover}
+                        value={oldRtwYears}
+                        onChange={e => setOldRtwYears(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
+                        min="1"
+                        max="10"
+                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: hasYearCarryover ? '#f1f5f9' : '#fff' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
+                        Startjahr der Aufteilung:
+                      </label>
+                      <input
+                        type="number"
+                        disabled={hasYearCarryover}
+                        value={oldRtwStartYear}
+                        onChange={e => setOldRtwStartYear(Number(e.target.value) || new Date().getFullYear())}
+                        min="2020"
+                        max="2040"
+                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #86efac', borderRadius: 4, fontSize: 13, boxSizing: 'border-box', background: hasYearCarryover ? '#f1f5f9' : '#fff' }}
+                      />
+                    </div>
+                  </div>
+                  {oldRtwYears > 1 && (oldRtwShifts > 0 || oldRtwShiftsTag > 0 || oldRtwShiftsNacht > 0) && (
+                    <div style={{ marginTop: 8, padding: '6px 10px', background: '#dcfce7', border: '1px solid #86efac', borderRadius: 4, fontSize: 12, color: '#166534' }}>
+                      <strong>📅 Geplante Jahresraten:</strong>{' '}
+                      {Array.from({ length: oldRtwYears }, (_, idx) => {
+                        const y = oldRtwStartYear + idx;
+                        const s = getOldRtwAnnualShare(oldRtwShifts, oldRtwYears, idx);
+                        const t = getOldRtwAnnualShare(oldRtwShiftsTag, oldRtwYears, idx);
+                        const n = getOldRtwAnnualShare(oldRtwShiftsNacht, oldRtwYears, idx);
+                        const tnText = t > 0 ? ` (+${t} Tag)` : n > 0 ? ` (+${n} Nacht)` : '';
+                        return `${y}: ${s}${tnText}`;
+                      }).join(' | ')}
+                    </div>
+                  )}
                   <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>
                     ℹ️ Gesamtzahl der noch zu fahrenden Altschichten (z. B. 10) und Tag/Nacht-Überhang (z. B. +2 Tag) sind unabhängig voneinander einstellbar.
                   </div>

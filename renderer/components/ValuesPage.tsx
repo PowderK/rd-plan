@@ -15,6 +15,7 @@ import {
   computeAssignedShiftsPerPerson,
   calcMonthlyOldRtwShiftProgress,
   MonthlyOldRtwShiftProgress,
+  resolveOldRtwShareForYear,
 } from '../utils/calculation';
 import { calculateYearEndCarryovers } from '../utils/carryoverCalculator';
 
@@ -168,7 +169,9 @@ function usePersonnel(year: number, departmentName?: string) {
           deptActiveMonthly,
           old_rtw_shifts: Number(p.old_rtw_shifts) || 0,
           old_rtw_shifts_tag: Number(p.old_rtw_shifts_tag) || 0,
-          old_rtw_shifts_nacht: Number(p.old_rtw_shifts_nacht) || 0
+          old_rtw_shifts_nacht: Number(p.old_rtw_shifts_nacht) || 0,
+          old_rtw_years: Number(p.old_rtw_years) || 1,
+          old_rtw_start_year: p.old_rtw_start_year ?? null
         } as any;
       });
 
@@ -478,6 +481,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
   const autoUe50Enabled = useAutoUe50Feature(departmentName);
   const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
   const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
+  const [oldRtwDefaultYears, setOldRtwDefaultYears] = useState(1);
   const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
   const [yearCarryovers, setYearCarryovers] = useState<Record<number, { shifts: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }>>({});
   const [availableYears, setAvailableYears] = useState<number[]>([]);
@@ -499,10 +503,12 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
         isOldShifts = fo === 'true' || fo === true;
         const foc = await api.getSetting?.(`feature_old_rtw_calc_${dept}`);
         isOldCalc = foc === 'true' || foc === true;
+        const doy = await api.getSetting?.(`old_rtw_default_years_${dept}`);
         if (!cancelled) {
           setFeatureYearCarryover(isCarry);
           setFeatureOldRtwShifts(isOldShifts);
           setFeatureOldRtwCalc(isOldCalc);
+          setOldRtwDefaultYears(Math.max(1, Number(doy) || 1));
         }
       } catch { }
       let cMap: Record<number, { shifts: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }> = {};
@@ -651,13 +657,14 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
       const cObj = yearCarryovers[pid];
       const hasOverride = cObj && cObj.oldShifts !== null && cObj.oldShifts !== undefined;
       const fallbackPrev = prevYearOldRemainingMap[pid];
+      const firstYearShare = resolveOldRtwShareForYear(p as any, year, minYear, oldRtwDefaultYears);
       const effectiveOldPerson = hasOverride
         ? { ...(p as any), old_rtw_shifts: cObj.oldShifts, old_rtw_shifts_tag: cObj.oldTag || 0, old_rtw_shifts_nacht: cObj.oldNacht || 0 }
         : (isSubsequentYear
           ? (fallbackPrev
             ? { ...(p as any), old_rtw_shifts: fallbackPrev.oldShifts, old_rtw_shifts_tag: fallbackPrev.oldTag, old_rtw_shifts_nacht: fallbackPrev.oldNacht }
             : { ...(p as any), old_rtw_shifts: 0, old_rtw_shifts_tag: 0, old_rtw_shifts_nacht: 0 })
-          : (p as any));
+          : { ...(p as any), old_rtw_shifts: firstYearShare.total, old_rtw_shifts_tag: firstYearShare.tag, old_rtw_shifts_nacht: firstYearShare.nacht });
 
       const monthlySoll = calculationResult.targetsById[pid] || Array(12).fill(0);
       const monthlyIst = perPersonAssignedMap[pid] || Array(12).fill(0);
@@ -668,7 +675,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
       }
     }
     return map;
-  }, [year, roster, personnel, nef, perPersonAssignedMap, calculationResult, featureOldRtwShifts, featureOldRtwCalc, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap]);
+  }, [year, roster, personnel, nef, perPersonAssignedMap, calculationResult, featureOldRtwShifts, featureOldRtwCalc, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap]);
 
   const rowAzubis = calculationResult.azubiShifts;
   const rowUe50 = calculationResult.ue50Shifts;

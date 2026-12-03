@@ -753,6 +753,63 @@ export interface MonthlyOldRtwShiftProgress extends OldRtwShiftProgress {
 }
 
 /**
+ * Berechnet den Anteil für ein bestimmtes Jahr bei Aufteilung über mehrere Jahre.
+ * Beispiel: 10 Schichten auf 3 Jahre -> Jahr 0: 4, Jahr 1: 3, Jahr 2: 3.
+ */
+export function getOldRtwAnnualShare(total: number, years: number, yearIndex: number): number {
+    const t = Math.max(0, Math.round(Number(total) || 0));
+    const y = Math.max(1, Math.round(Number(years) || 1));
+    if (t <= 0) return 0;
+    if (y === 1) return yearIndex === 0 ? t : 0;
+    if (yearIndex < 0 || yearIndex >= y) return 0;
+    const base = Math.floor(t / y);
+    const rem = t % y;
+    return base + (yearIndex < rem ? 1 : 0);
+}
+
+/**
+ * Ermittelt die für ein Planungsjahr fälligen Start-Altschichten einer Person
+ * unter Berücksichtigung von Aufteilungsdauer (old_rtw_years) und Startjahr.
+ */
+export function resolveOldRtwShareForYear(
+    person: {
+        old_rtw_shifts?: number;
+        oldRtwShifts?: number;
+        old_rtw_shifts_tag?: number;
+        oldRtwShiftsTag?: number;
+        old_rtw_shifts_nacht?: number;
+        oldRtwShiftsNacht?: number;
+        old_rtw_years?: number;
+        oldRtwYears?: number;
+        old_rtw_start_year?: number | null;
+        oldRtwStartYear?: number | null;
+    },
+    year: number,
+    fallbackStartYear: number,
+    defaultYears: number = 1
+): { total: number; tag: number; nacht: number; years: number; startYear: number; yearIndex: number } {
+    const rawTotal = Number(person.old_rtw_shifts ?? person.oldRtwShifts) || 0;
+    const rawTag = Number(person.old_rtw_shifts_tag ?? person.oldRtwShiftsTag) || 0;
+    const rawNacht = Number(person.old_rtw_shifts_nacht ?? person.oldRtwShiftsNacht) || 0;
+    const oldDiff = rawTag - rawNacht;
+    const netTag = oldDiff > 0 ? oldDiff : 0;
+    const netNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
+
+    const years = Math.max(1, Number(person.old_rtw_years ?? person.oldRtwYears ?? defaultYears) || 1);
+    const startYear = Number(person.old_rtw_start_year ?? person.oldRtwStartYear ?? fallbackStartYear) || fallbackStartYear;
+    const yearIndex = year - startYear;
+
+    return {
+        total: getOldRtwAnnualShare(rawTotal, years, yearIndex),
+        tag: getOldRtwAnnualShare(netTag, years, yearIndex),
+        nacht: getOldRtwAnnualShare(netNacht, years, yearIndex),
+        years,
+        startYear,
+        yearIndex
+    };
+}
+
+/**
  * Berechnet den monatlichen Abbau von Altschichten (wenn Ist > Soll) sowie den aktuellen Gesamtstand.
  */
 export function calcMonthlyOldRtwShiftProgress(

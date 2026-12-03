@@ -453,7 +453,17 @@ async function main() {
     check('Alte RTW-Schichten: Soll/Ist Jahrestrend-Waage bildet Nachholbedarf transparent ab (+13)', testCumDiff === 13);
     check('Alte RTW-Schichten: Tag/Nacht-Wippe bindet Alt-Überhang sauber ein (7 Tag vs 5 Nacht -> +2 Tag)', (testTnTag - testTnNacht) === 2);
 
-    // Check 7: Ü50 und LPAL erhalten keinen Jahresübertrag
+    // Check 7: Mehrjährige Aufteilung von Altschichten (z.B. 10 Schichten auf 3 Jahre -> 4, 3, 3)
+    const splitYears = 3;
+    const shares = [0, 1, 2, 3].map(idx => {
+        if (idx < 0 || idx >= splitYears) return 0;
+        const base = Math.floor(testTotalOld / splitYears);
+        const rem = testTotalOld % splitYears;
+        return base + (idx < rem ? 1 : 0);
+    });
+    check('Alte RTW-Schichten: Aufteilung über 3 Jahre ergibt exakte Jahresraten (4, 3, 3, danach 0)', shares[0] === 4 && shares[1] === 3 && shares[2] === 3 && shares[3] === 0);
+
+    // Check 8: Ü50 und LPAL erhalten keinen Jahresübertrag
     const ue50OrLpalIds = new Set(personnel.filter(p => p.ue50 || p.ue50Monthly.some(Boolean)).map(p => p.id));
     check(`Ü50 Kollegen (${ue50OrLpalIds.size}) sind von Übertrags-Kandidaten ausgeschlossen (Börjes & Grah)`, ue50OrLpalIds.has(483) && ue50OrLpalIds.has(484));
 
