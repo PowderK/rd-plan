@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { buildVehicleActivationMap, calculateTargets } from '../utils/calculation';
+import { buildVehicleActivationMap, calculateTargets, calcOldRtwShiftProgress, calcMonthlyOldRtwShiftProgress, OldRtwShiftProgress, MonthlyOldRtwShiftProgress, resolveOldRtwShareForYear } from '../utils/calculation';
+import { calculateYearEndCarryovers } from '../utils/carryoverCalculator';
 import { rosterReleasedSettingKey } from '../utils/rosterRelease';
 import { isVehicleActiveOnDate } from '../utils/vehiclePeriods';
 import { parseItwDay, normalizeDeptCode, getDeptColorScheme } from '../utils/itwPatternUtils';
@@ -10,6 +11,8 @@ import { Kontrollkasten } from './Kontrollkasten';
 import { AzubiAutoAssignDialog, ShiftSummary, ProposedAssignment, ConflictAzubi } from './AzubiAutoAssignDialog';
 import { ItwAutoAssignDialog } from './ItwAutoAssignDialog';
 import { buildItwMonthAutoAssignments, ItwDayAutoPlan } from '../utils/itwAutoAssign';
+import { WhoIsNextModal } from './WhoIsNextModal';
+import { findReplacementsForSlot, ReplacementFinderResult } from '../utils/replacementFinder';
 
 export function isGuestActiveOnDate(g: any, dateStr: string): boolean {
     if (g.date === dateStr) return true;
@@ -144,12 +147,36 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [monthsWithEmptySlots, setMonthsWithEmptySlots] = useState<boolean[]>(Array(12).fill(false));
     // Sidebar Collapse Status
     const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
-    // Feature Toggle: Alte RTW Schichten
+    // Feature Toggle: Alte RTW Schichten & Jahresübertrag
     const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
+    const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
+    const [oldRtwDefaultYears, setOldRtwDefaultYears] = useState(1);
+    const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
+    const [yearCarryovers, setYearCarryovers] = useState<Record<number, { shifts: number; tag: number; nacht: number; weekend: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }>>({});
+    const [prevYearOldRemainingMap, setPrevYearOldRemainingMap] = useState<Record<number, { oldShifts: number; oldTag: number; oldNacht: number }>>({});
     // Schichtübernahmen
     const [shiftTransfers, setShiftTransfers] = useState<any[]>([]);
     const [azubiAutoState, setAzubiAutoState] = useState<ShiftSummary[] | null>(null);
     const [availableYears, setAvailableYears] = useState<number[]>([]);
+    // "Wer ist dran?" Modal-State & Konfiguration (Issue 025 / GitHub #47)
+    const [featureWhoIsNext, setFeatureWhoIsNext] = useState<boolean>(true);
+    const [whoIsNextConfig, setWhoIsNextConfig] = useState<{
+        strictPreviousNightExclusion?: boolean;
+        weights?: {
+            shiftBalance: number;
+            shiftTypeFit: number;
+            previousDuty: number;
+            abstinence: number;
+            weekend: number;
+        };
+    }>({});
+    const [whoIsNextResult, setWhoIsNextResult] = useState<ReplacementFinderResult | null>(null);
+    const [whoIsNextDayOfYear, setWhoIsNextDayOfYear] = useState<number | null>(null);
+    const [whoIsNextCurrentName, setWhoIsNextCurrentName] = useState<string | undefined>(undefined);
+    const [showWhoIsNextSelector, setShowWhoIsNextSelector] = useState<boolean>(false);
+    const [selectedWhoIsNextDate, setSelectedWhoIsNextDate] = useState<string>('');
+    const [selectedWhoIsNextVehicleKey, setSelectedWhoIsNextVehicleKey] = useState<string>('rtw_0');
+    const [selectedWhoIsNextSlotType, setSelectedWhoIsNextSlotType] = useState<string>('tag_1');
 
     const [guests, setGuests] = useState<any[]>([]);
     const [showGuestModal, setShowGuestModal] = useState(false);
@@ -207,9 +234,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         }
     }, [itwEnabled, viewMode]);
 
-    // Kommentar-State für Einteilung (Issue #22 UI-Anpassungen)
+    // Kommentar- & Wunsch-State für Einteilung (Issue #22 UI-Anpassungen & Tages-Einschränkungen)
     const [personalComments, setPersonalComments] = useState<Map<string, { id: number; comment: string; created_by: string }>>(new Map());
     const [globalComments, setGlobalComments] = useState<Map<string, { id: number; comment: string; created_by: string }>>(new Map());
+    const [dayRestrictions, setDayRestrictions] = useState<Map<string, { noTag: boolean; noNacht: boolean; personId: number; date: string }>>(new Map());
     const [activeCommentsData, setActiveCommentsData] = useState<{ dateStr: string; comments: string[] } | null>(null);
 
     const loadComments = useCallback(async () => {
@@ -228,8 +256,24 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 globRes.forEach((c: any) => map.set(c.date, c));
                 setGlobalComments(map);
             }
+
+            if ((window as any).api?.getDayRestrictionsForMonth) {
+                const restrRes = await (window as any).api.getDayRestrictionsForMonth(year, currentMonth);
+                if (Array.isArray(restrRes)) {
+                    const rMap = new Map();
+                    restrRes.forEach((r: any) => {
+                        rMap.set(`${r.person_id}_${r.date}`, {
+                            personId: Number(r.person_id),
+                            date: String(r.date),
+                            noTag: Boolean(r.no_tag),
+                            noNacht: Boolean(r.no_nacht)
+                        });
+                    });
+                    setDayRestrictions(rMap);
+                }
+            }
         } catch (err) {
-            console.error('[MonthTabs] Error loading comments:', err);
+            console.error('[MonthTabs] Error loading comments/restrictions:', err);
         } finally {
             setIsInternalLoading(false);
         }
@@ -245,16 +289,66 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         personalComments.forEach((c, key) => {
             if (key.endsWith(`_${isoDate}`)) {
                 const pId = Number(key.split('_')[0]);
-                const pName = personnel.find(p => p.id === pId)?.name || 'Jemand';
+                const p = personnel.find(per => per.id === pId);
+                const pName = p ? `${p.vorname || ''} ${p.name}`.trim() : 'Jemand';
                 lines.push(`${pName}: ${c.comment}`);
             }
         });
 
+        dayRestrictions.forEach((r, key) => {
+            if (key.endsWith(`_${isoDate}`)) {
+                const p = personnel.find(per => per.id === r.personId);
+                const pName = p ? `${p.vorname || ''} ${p.name}`.trim() : 'Jemand';
+                if (r.noTag && r.noNacht) {
+                    lines.push(`${pName}: Wunsch: Heute keine Tag- und keine Nachtschicht`);
+                } else if (r.noTag) {
+                    lines.push(`${pName}: Wunsch: Heute keine Tagschicht`);
+                } else if (r.noNacht) {
+                    lines.push(`${pName}: Wunsch: Heute keine Nachtschicht`);
+                }
+            }
+        });
+
         return lines;
-    }, [globalComments, personalComments, personnel]);
+    }, [globalComments, personalComments, dayRestrictions, personnel]);
 
     useEffect(() => {
         loadComments();
+    }, [loadComments]);
+
+    // Live-Aktualisierung bei Kommentar- & Wunsch-Änderungen
+    useEffect(() => {
+        const handleUpdate = () => {
+            loadComments();
+        };
+        (window as any).api?.onRosterCommentsUpdated?.(handleUpdate);
+        (window as any).api?.onRosterRestrictionsUpdated?.(handleUpdate);
+        const handleCarryoverUpdate = async () => {
+            try {
+                const carryList = await (window as any).api.getYearCarryovers?.(year);
+                if (Array.isArray(carryList)) {
+                    const cMap: Record<number, { shifts: number; tag: number; nacht: number; weekend: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }> = {};
+                    carryList.forEach((c: any) => {
+                        cMap[Number(c.person_id)] = {
+                            shifts: Number(c.carryover_shifts) || 0,
+                            tag: Number(c.carryover_tag) || 0,
+                            nacht: Number(c.carryover_nacht) || 0,
+                            weekend: Number(c.carryover_weekend) || 0,
+                            oldShifts: c.carryover_old_shifts !== null && c.carryover_old_shifts !== undefined ? Number(c.carryover_old_shifts) : null,
+                            oldTag: Number(c.carryover_old_tag) || 0,
+                            oldNacht: Number(c.carryover_old_nacht) || 0
+                        };
+                    });
+                    setYearCarryovers(cMap);
+                }
+            } catch { }
+        };
+        (window as any).api?.onYearCarryoversUpdated?.(handleCarryoverUpdate);
+        return () => {
+            (window as any).api?.offRosterCommentsUpdated?.(handleUpdate);
+            (window as any).api?.offRosterRestrictionsUpdated?.(handleUpdate);
+            (window as any).api?.offYearCarryoversUpdated?.(handleCarryoverUpdate);
+        };
     }, [loadComments]);
 
     // Listener für Updates
@@ -532,6 +626,28 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             try {
                 const feat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${departmentName}`);
                 setFeatureOldRtwShifts(feat === 'true' || feat === true);
+                const featOldCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${departmentName}`);
+                setFeatureOldRtwCalc(featOldCalc === 'true' || featOldCalc === true);
+                const defOldYears = await (window as any).api.getSetting(`old_rtw_default_years_${departmentName}`);
+                setOldRtwDefaultYears(Math.max(1, Number(defOldYears) || 1));
+                const featCarry = await (window as any).api.getSetting(`feature_year_carryover_${departmentName}`);
+                setFeatureYearCarryover(featCarry === 'true' || featCarry === true);
+                const carryList = await (window as any).api.getYearCarryovers?.(year);
+                if (Array.isArray(carryList)) {
+                    const cMap: Record<number, { shifts: number; tag: number; nacht: number; weekend: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }> = {};
+                    carryList.forEach((c: any) => {
+                        cMap[Number(c.person_id)] = {
+                            shifts: Number(c.carryover_shifts) || 0,
+                            tag: Number(c.carryover_tag) || 0,
+                            nacht: Number(c.carryover_nacht) || 0,
+                            weekend: Number(c.carryover_weekend) || 0,
+                            oldShifts: c.carryover_old_shifts !== null && c.carryover_old_shifts !== undefined ? Number(c.carryover_old_shifts) : null,
+                            oldTag: Number(c.carryover_old_tag) || 0,
+                            oldNacht: Number(c.carryover_old_nacht) || 0
+                        };
+                    });
+                    setYearCarryovers(cMap);
+                }
             } catch { }
             try {
                 const featT = await (window as any).api.getSetting(`feature_taucher_${departmentName}`);
@@ -550,6 +666,20 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     const globUe50 = await (window as any).api.getSetting('feature_auto_ue50');
                     setFeatureAutoUe50(globUe50 === null || globUe50 === undefined ? true : (globUe50 === 'true' || globUe50 === true || globUe50 === '1'));
                 }
+            } catch { }
+            try {
+                const whoIsNextVal = await (window as any).api.getSetting(`feature_who_is_next_${departmentName}`);
+                setFeatureWhoIsNext(whoIsNextVal === null || whoIsNextVal === undefined ? true : (whoIsNextVal === 'true' || whoIsNextVal === true || whoIsNextVal === '1'));
+                const strictVal = await (window as any).api.getSetting(`who_is_next_strict_prev_night_${departmentName}`);
+                const weightsRaw = await (window as any).api.getSetting(`who_is_next_weights_${departmentName}`);
+                let weights = undefined;
+                if (weightsRaw) {
+                    try { weights = typeof weightsRaw === 'string' ? JSON.parse(weightsRaw) : weightsRaw; } catch { }
+                }
+                setWhoIsNextConfig({
+                    strictPreviousNightExclusion: strictVal === null || strictVal === undefined ? true : (strictVal === 'true' || strictVal === true || strictVal === '1'),
+                    weights
+                });
             } catch { }
             // Neue Fahrzeug-Zeiträume laden
             try {
@@ -574,14 +704,13 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             } catch { }
         };
         load();
-    }, [year, currentMonth]);
+    }, [year, currentMonth, departmentName]);
 
     // Separater Effekt für Settings- und Vehicles-Listener (verhindert Listener-Leaks)
     useEffect(() => {
         const reloadVehiclesAndSettings = async () => {
             try {
-                const y = await (window as any).api.getSetting('year');
-                const yearNum = Number(y || new Date().getFullYear());
+                const yearNum = year;
                 // Fahrzeuge neu laden (z.B. nach Löschen)
                 try { const r = await (window as any).api.getRtwVehicles?.(yearNum); if (Array.isArray(r)) setRtwVehicles(r); } catch { }
                 try { const n = await (window as any).api.getNefVehicles?.(yearNum); if (Array.isArray(n)) setNefVehicles(n); } catch { }
@@ -655,6 +784,20 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     }
                 } catch { }
                 try {
+                    const whoIsNextVal = await (window as any).api.getSetting(`feature_who_is_next_${departmentName}`);
+                    setFeatureWhoIsNext(whoIsNextVal === null || whoIsNextVal === undefined ? true : (whoIsNextVal === 'true' || whoIsNextVal === true || whoIsNextVal === '1'));
+                    const strictVal = await (window as any).api.getSetting(`who_is_next_strict_prev_night_${departmentName}`);
+                    const weightsRaw = await (window as any).api.getSetting(`who_is_next_weights_${departmentName}`);
+                    let weights = undefined;
+                    if (weightsRaw) {
+                        try { weights = typeof weightsRaw === 'string' ? JSON.parse(weightsRaw) : weightsRaw; } catch { }
+                    }
+                    setWhoIsNextConfig({
+                        strictPreviousNightExclusion: strictVal === null || strictVal === undefined ? true : (strictVal === 'true' || strictVal === true || strictVal === '1'),
+                        weights
+                    });
+                } catch { }
+                try {
                     const docs = await (window as any).api.getItwDoctors?.();
                     if (Array.isArray(docs)) setItwDoctors(docs);
                     const docP = await (window as any).api.getAllDoctorPeriods?.();
@@ -691,17 +834,86 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     const dutyR = await (window as any).api.getItwDutyRoster?.(yearNum);
                     if (Array.isArray(dutyR)) setItwDutyRoster(dutyR);
                 } catch { }
+                try {
+                    const feat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${departmentName}`);
+                    setFeatureOldRtwShifts(feat === 'true' || feat === true);
+                    const featOldCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${departmentName}`);
+                    setFeatureOldRtwCalc(featOldCalc === 'true' || featOldCalc === true);
+                    const defOldYears = await (window as any).api.getSetting(`old_rtw_default_years_${departmentName}`);
+                    setOldRtwDefaultYears(Math.max(1, Number(defOldYears) || 1));
+                    const featCarry = await (window as any).api.getSetting(`feature_year_carryover_${departmentName}`);
+                    setFeatureYearCarryover(featCarry === 'true' || featCarry === true);
+                    const carryList = await (window as any).api.getYearCarryovers?.(yearNum);
+                    if (Array.isArray(carryList)) {
+                        const cMap: Record<number, { shifts: number; tag: number; nacht: number; weekend: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }> = {};
+                        carryList.forEach((c: any) => {
+                            cMap[Number(c.person_id)] = {
+                                shifts: Number(c.carryover_shifts) || 0,
+                                tag: Number(c.carryover_tag) || 0,
+                                nacht: Number(c.carryover_nacht) || 0,
+                                weekend: Number(c.carryover_weekend) || 0,
+                                oldShifts: c.carryover_old_shifts !== null && c.carryover_old_shifts !== undefined ? Number(c.carryover_old_shifts) : null,
+                                oldTag: Number(c.carryover_old_tag) || 0,
+                                oldNacht: Number(c.carryover_old_nacht) || 0
+                            };
+                        });
+                        setYearCarryovers(cMap);
+                    }
+                } catch { }
             } catch { }
         };
         (window as any).api?.onSettingsUpdated?.(reloadVehiclesAndSettings);
         (window as any).api?.onVehiclesUpdated?.(reloadVehiclesAndSettings);
         (window as any).api?.onItwDoctorsUpdated?.(reloadVehiclesAndSettings);
+        (window as any).api?.onYearCarryoversUpdated?.(reloadVehiclesAndSettings);
         return () => { 
             (window as any).api?.offSettingsUpdated?.(reloadVehiclesAndSettings); 
             (window as any).api?.offVehiclesUpdated?.(reloadVehiclesAndSettings);
             (window as any).api?.offItwDoctorsUpdated?.(reloadVehiclesAndSettings);
+            (window as any).api?.offYearCarryoversUpdated?.(reloadVehiclesAndSettings);
         };
-    }, []);
+    }, [year, departmentName]);
+
+    // In Folgejahren (z. B. 2027 nach 2026) automatisch offene Rest-Altschichten aus dem Vorjahr ermitteln,
+    // falls für das Zieljahr noch kein expliziter Übertrag mit Rest-Altschichten gespeichert wurde.
+    useEffect(() => {
+        let cancelled = false;
+        const minPlanningYear = availableYears.length > 0 ? Math.min(...availableYears) : year;
+        const isSubsequentYear = year > minPlanningYear;
+
+        if (!isSubsequentYear || !featureOldRtwShifts || !featureOldRtwCalc || !featureYearCarryover) {
+            setPrevYearOldRemainingMap({});
+            return;
+        }
+
+        const hasExplicitOldOverrides = Object.values(yearCarryovers || {}).some(
+            (c) => c && c.oldShifts !== null && c.oldShifts !== undefined
+        );
+        if (hasExplicitOldOverrides) {
+            setPrevYearOldRemainingMap({});
+            return;
+        }
+
+        (async () => {
+            try {
+                const list = await calculateYearEndCarryovers(year - 1, departmentName || '1. Abteilung', year);
+                if (cancelled || !Array.isArray(list)) return;
+                const map: Record<number, { oldShifts: number; oldTag: number; oldNacht: number }> = {};
+                list.forEach((c) => {
+                    map[c.personId] = {
+                        oldShifts: c.remainingOldTotal,
+                        oldTag: c.remainingOldTag,
+                        oldNacht: c.remainingOldNacht,
+                    };
+                });
+                setPrevYearOldRemainingMap(map);
+            } catch {
+                if (!cancelled) setPrevYearOldRemainingMap({});
+            }
+        })();
+
+        return () => { cancelled = true; };
+    }, [year, availableYears, departmentName, featureOldRtwShifts, featureOldRtwCalc, featureYearCarryover, yearCarryovers]);
 
     // Synchronisiere currentMonth mit window-Objekt für Dienstplan
     useEffect(() => {
@@ -1917,6 +2129,11 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
 
             // 4. Calculate Driven/Assigned Stats (Local Logic preserved)
             const drivenYearMap: Record<string, number> = {};
+            const effectiveYearSollMap: Record<string, number> = {};
+            const oldRtwProgressMap: Record<string, OldRtwShiftProgress> = {};
+            const oldRtwTagNightMap: Record<string, { tag: number; nacht: number }> = {};
+            const effectiveOldInitialMap: Record<string, number> = {};
+            const yearCarryoversMap: Record<string, { shifts: number; tag: number; nacht: number; weekend: number }> = {};
             const perPersonAssignedWeightedInMonth: Record<string, number> = {};
             const perPersonNefInMonth: Record<string, number> = {};
             const perPersonItwInMonth: Record<string, number> = {};
@@ -2003,6 +2220,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 let tagCntY = 0;
                 let nachtCntY = 0;
                 let weekendCntY = 0;
+                const monthlyIst = Array(12).fill(0);
+                const personDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }> = [];
                 for (let mIdx = 0; mIdx < 12; mIdx++) {
                     const rd = (p as any).rettungsdienstMonthly;
                     const dept = (p as any).deptActiveMonthly;
@@ -2015,9 +2234,9 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         const cell = getCell(key, iso);
                         const t = String(cell?.type || '');
                         let isShift = false;
-                        if (/^rtw\d+_(tag|nacht)_(1|2)$/.test(t)) { sumDrivenY += 1; isShift = true; }
-                        else if (t.startsWith('itw_row_')) { sumDrivenY += 1; isShift = true; }
-                        else if (/^nef(\d+)?_assist$/.test(t)) { sumDrivenY += getNefAssistWeight(t); isShift = true; }
+                        if (/^rtw\d+_(tag|nacht)_(1|2)$/.test(t)) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
+                        else if (t.startsWith('itw_row_')) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
+                        else if (/^nef(\d+)?_assist$/.test(t)) { const w = getNefAssistWeight(t); sumDrivenY += w; monthlyIst[mIdx] += w; isShift = true; }
 
                         if (/^rtw\d+_tag_(1|2)$/.test(t)) tagCntY += 1;
                         if (/^rtw\d+_nacht_(1|2)$/.test(t)) nachtCntY += 1;
@@ -2042,6 +2261,13 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                     isTag = true;
                                     isNacht = true;
                                 }
+                            }
+
+                            if (isTag && isNacht) {
+                                personDrivenShifts.push({ date: iso, isTag: true, isNacht: false });
+                                personDrivenShifts.push({ date: iso, isTag: false, isNacht: true });
+                            } else {
+                                personDrivenShifts.push({ date: iso, isTag, isNacht });
                             }
 
                             let matchesWeekend = false;
@@ -2075,9 +2301,82 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         }
                     }
                 }
+                // Sortiere gefahrene Schichten chronologisch für alte RTW-Schichten Berechnung
+                personDrivenShifts.sort((a, b) => a.date.localeCompare(b.date));
+                const baseYearSoll = targetYearMap[key] || 0;
+                const carryoverObj = featureYearCarryover
+                    ? (yearCarryovers[p.id] || { shifts: 0, tag: 0, nacht: 0, weekend: 0, oldShifts: null, oldTag: 0, oldNacht: 0 })
+                    : { shifts: 0, tag: 0, nacht: 0, weekend: 0, oldShifts: null, oldTag: 0, oldNacht: 0 };
+
+                // Wenn für dieses Jahr bereits ein Jahresübertrag mit Rest-Altschichten existiert,
+                // gelten die aus dem Vorjahr fortgeführten Rest-Altschichten (strikt getrennt vom regulären Übertrag).
+                const minPlanningYear = availableYears.length > 0 ? Math.min(...availableYears) : year;
+                const isSubsequentYear = year > minPlanningYear;
+                const hasYearOldOverride = carryoverObj.oldShifts !== null && carryoverObj.oldShifts !== undefined;
+                const fallbackPrevOld = prevYearOldRemainingMap[p.id];
+                const firstYearShare = resolveOldRtwShareForYear(p as any, year, minPlanningYear, oldRtwDefaultYears);
+                const effectiveOldPerson = hasYearOldOverride
+                    ? {
+                        ...(p as any),
+                        old_rtw_shifts: carryoverObj.oldShifts,
+                        old_rtw_shifts_tag: carryoverObj.oldTag || 0,
+                        old_rtw_shifts_nacht: carryoverObj.oldNacht || 0,
+                    }
+                    : (isSubsequentYear
+                        ? (fallbackPrevOld && featureYearCarryover
+                            ? {
+                                ...(p as any),
+                                old_rtw_shifts: fallbackPrevOld.oldShifts,
+                                old_rtw_shifts_tag: fallbackPrevOld.oldTag,
+                                old_rtw_shifts_nacht: fallbackPrevOld.oldNacht,
+                            }
+                            : {
+                                ...(p as any),
+                                old_rtw_shifts: 0,
+                                old_rtw_shifts_tag: 0,
+                                old_rtw_shifts_nacht: 0,
+                            })
+                        : {
+                            ...(p as any),
+                            old_rtw_shifts: firstYearShare.total,
+                            old_rtw_shifts_tag: firstYearShare.tag,
+                            old_rtw_shifts_nacht: firstYearShare.nacht,
+                        });
+                effectiveOldInitialMap[key] = Number(effectiveOldPerson.old_rtw_shifts) || 0;
+
+                const isOldRtwCalcActive = featureOldRtwCalc && featureYearCarryover;
+                let oldRtwProgress: MonthlyOldRtwShiftProgress | undefined = undefined;
+                if (isOldRtwCalcActive) {
+                    const monthlySoll = targetsByPersonId[p.id] || Array(12).fill(0);
+                    oldRtwProgress = calcMonthlyOldRtwShiftProgress(effectiveOldPerson, monthlySoll, monthlyIst, personDrivenShifts, carryoverObj.shifts, currentMonth);
+                    oldRtwProgressMap[key] = oldRtwProgress;
+                }
+
+                // Altschichten Tag/Nacht-Überhang (nur bei aktiver Berechnung)
+                const rawOldTag = isOldRtwCalcActive
+                    ? (oldRtwProgress ? oldRtwProgress.initialTag : (Number(effectiveOldPerson.old_rtw_shifts_tag) || 0))
+                    : 0;
+                const rawOldNacht = isOldRtwCalcActive
+                    ? (oldRtwProgress ? oldRtwProgress.initialNacht : (Number(effectiveOldPerson.old_rtw_shifts_nacht) || 0))
+                    : 0;
+                const oldDiff = rawOldTag - rawOldNacht;
+                const oldTag = oldDiff > 0 ? oldDiff : 0;
+                const oldNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
+                oldRtwTagNightMap[key] = { tag: oldTag, nacht: oldNacht };
+
                 drivenYearMap[key] = sumDrivenY;
-                perPersonRtwTagNightYear[key] = { tag: tagCntY, nacht: nachtCntY };
-                perPersonWeekendInYear[key] = weekendCntY;
+                // Tag/Nacht-Wippe bezieht Vorjahres-Übertrag UND (bei aktiver Berechnung) Altschichten-Überhang mit ein
+                perPersonRtwTagNightYear[key] = {
+                    tag: tagCntY + carryoverObj.tag + oldTag,
+                    nacht: nachtCntY + carryoverObj.nacht + oldNacht
+                };
+                perPersonWeekendInYear[key] = weekendCntY + carryoverObj.weekend;
+
+                // Altschichten Gesamtzahl nur bei aktiver Berechnung im Jahres-Soll und Jahressaldo berücksichtigen
+                const totalOldShifts = oldRtwProgress ? oldRtwProgress.initialTotal : (Number(effectiveOldPerson.old_rtw_shifts) || 0);
+                const effectiveYearSoll = baseYearSoll + (isOldRtwCalcActive ? totalOldShifts : 0);
+                effectiveYearSollMap[key] = effectiveYearSoll;
+                yearCarryoversMap[key] = carryoverObj;
 
                 // Monthly Stats (aktueller Monat für Soll/Ist)
                 let cntM = 0;
@@ -2164,6 +2463,11 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
 
             return {
                 targetYearMap,
+                effectiveYearSollMap,
+                oldRtwProgressMap,
+                oldRtwTagNightMap,
+                effectiveOldInitialMap,
+                yearCarryoversMap,
                 drivenYearMap,
                 allocTargetsInMonth,
                 perPersonAssignedWeightedInMonth,
@@ -2184,7 +2488,108 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         rtwVehicles, nefVehicles, rtwActivations, nefActivations, rtwVehiclePeriods, nefVehiclePeriods, department,
         deptPatternSeqs, hlfbPeriodsByPerson, hlfbPercentage, shiftTransfers, currentMonth, holidays,
         weekendFridayDay, weekendFridayNight, weekendSaturdayDay, weekendSaturdayNight, weekendSundayDay, weekendSundayNight,
-        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureTaucher, featureAutoUe50, getNefAssistWeight]);
+        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap, getNefAssistWeight]);
+
+    // "Wer ist dran?" – Öffnet das Nachrücker-Modal für den gewählten Slot
+    const handleOpenWhoIsNext = useCallback(async (slotId: string, dateStr: string, dayOfYear: number, vehicleName: string, currentValue: string, nefShiftMode?: 'tag' | 'nacht' | '24h') => {
+        let currentName: string | undefined = undefined;
+        if (currentValue) {
+            currentName = findPersonLabelByValue(currentValue);
+        }
+        const activePersonnel = (allPersonnel && allPersonnel.length > 0) ? allPersonnel : personnel;
+
+        // Erstelle persönliches Soll-Ist-Saldo für jeden Mitarbeiter aus sharedTargets (oberste Priorität!)
+        const personalBalances: Record<number, {
+            soll: number;
+            ist: number;
+            deficit: number;
+            yearSoll: number;
+            yearIst: number;
+            yearRest: number;
+        }> = {};
+
+        const {
+            targetCumulativeMap = {},
+            drivenCumulativeMap = {},
+            targetYearMap = {},
+            effectiveYearSollMap = {},
+            oldRtwProgressMap = {},
+            effectiveOldInitialMap = {},
+            yearCarryoversMap = {},
+            drivenYearMap = {}
+        } = sharedTargets || {};
+
+        activePersonnel.forEach(p => {
+            const key = `p_${p.id}`;
+            const cumTarget = targetCumulativeMap[key] || 0;
+            const cumDriven = drivenCumulativeMap[key] || 0;
+            const carryoverObj = yearCarryoversMap[key] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
+            const carryover = typeof carryoverObj === 'object' ? carryoverObj.shifts : (Number(carryoverObj) || 0);
+            const oldProg = oldRtwProgressMap[key];
+            const remainingOld = (featureOldRtwCalc && featureYearCarryover)
+                ? (oldProg ? oldProg.remainingTotal : (effectiveOldInitialMap[key] ?? 0))
+                : 0;
+            const deficit = cumTarget - cumDriven - carryover + remainingOld;
+            const yearSoll = effectiveYearSollMap[key] ?? (targetYearMap[key] || 0);
+            const yearIst = drivenYearMap[key] || 0;
+            const yearRest = yearIst - yearSoll + carryover;
+            personalBalances[p.id] = {
+                soll: cumTarget,
+                ist: cumDriven,
+                deficit,
+                yearSoll,
+                yearIst,
+                yearRest
+            };
+        });
+
+        // Lade persönliche Tages-Einschränkungen (im Dienstplan vermerkt: heute kein Tag / heute keine Nacht)
+        const dayRestrictionsMap: Record<number, { noTag?: boolean; noNacht?: boolean }> = {};
+        try {
+            const raw = await (window as any).api?.getDayRestrictionsForDate?.(dateStr);
+            if (Array.isArray(raw)) {
+                raw.forEach((r: any) => {
+                    dayRestrictionsMap[Number(r.person_id)] = {
+                        noTag: Boolean(r.no_tag),
+                        noNacht: Boolean(r.no_nacht)
+                    };
+                });
+            }
+        } catch (e) {
+            console.warn('[MonthTabs] Tages-Einschränkungen konnten nicht geladen werden:', e);
+        }
+
+        const result = findReplacementsForSlot({
+            slotId,
+            date: dateStr,
+            vehicleName,
+            targetYear: year,
+            personnel: activePersonnel,
+            roster,
+            localRoster,
+            holidays,
+            currentAssignedValue: currentValue,
+            strictPreviousNightExclusion: whoIsNextConfig.strictPreviousNightExclusion,
+            weights: whoIsNextConfig.weights,
+            personalBalances,
+            nefShiftMode,
+            dayRestrictions: dayRestrictionsMap
+        });
+        setWhoIsNextResult(result);
+        setWhoIsNextDayOfYear(dayOfYear);
+        setWhoIsNextCurrentName(currentName);
+    }, [year, allPersonnel, personnel, roster, localRoster, holidays, findPersonLabelByValue, whoIsNextConfig, sharedTargets]);
+
+    // "Wer ist dran?" – Bestätigt die Zuweisung des gewählten Nachrückers
+    const handleConfirmWhoIsNext = useCallback(async (personId: number) => {
+        if (!whoIsNextResult || whoIsNextDayOfYear === null) return;
+        const { date, slotId } = whoIsNextResult;
+        const value = `p:${personId}`;
+        await handleAssign(date, whoIsNextDayOfYear, value, slotId);
+        setWhoIsNextResult(null);
+        setWhoIsNextDayOfYear(null);
+        setWhoIsNextCurrentName(undefined);
+    }, [whoIsNextResult, whoIsNextDayOfYear, handleAssign]);
 
     const availablePersonKeys = React.useMemo(() => {
         if (!selectedAvailDate) return undefined;
@@ -2501,6 +2906,48 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                     <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
                                 </svg>
                                 ITW Automatik
+                            </button>
+                        )}
+                        
+                        {featureWhoIsNext && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (days.length > 0 && !selectedWhoIsNextDate) {
+                                        setSelectedWhoIsNextDate(days[0].date);
+                                    }
+                                    setShowWhoIsNextSelector(true);
+                                }}
+                                disabled={!canWrite || isBusy}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    padding: '8px 16px',
+                                    background: 'transparent',
+                                    border: 'none',
+                                    borderBottom: '3px solid transparent',
+                                    fontSize: '14px',
+                                    fontWeight: 500,
+                                    color: (canWrite && !isBusy) ? '#6b7280' : '#9ca3af',
+                                    cursor: (canWrite && !isBusy) ? 'pointer' : 'not-allowed',
+                                    transition: 'all 0.2s ease'
+                                }}
+                                onMouseEnter={(e) => {
+                                    if (!canWrite || isBusy) return;
+                                    e.currentTarget.style.color = '#1d4ed8';
+                                    e.currentTarget.style.borderBottomColor = '#2563eb';
+                                    e.currentTarget.style.background = '#eff6ff';
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.currentTarget.style.color = (canWrite && !isBusy) ? '#6b7280' : '#9ca3af';
+                                    e.currentTarget.style.borderBottomColor = 'transparent';
+                                    e.currentTarget.style.background = 'transparent';
+                                }}
+                                title="Wer ist dran? (Intelligente Nachbesetzung bei RTW- & NEF-Ausfall)"
+                            >
+                                <span style={{ fontSize: 16 }}>🔍</span>
+                                Wer ist dran?
                             </button>
                         )}
                         
@@ -3547,6 +3994,11 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                     // Kontrollkasten-Berechnungen (Monatsbasis) - jetzt zentralisiert
                                     const {
                                         targetYearMap = {},
+                                        effectiveYearSollMap = {},
+                                        oldRtwProgressMap = {},
+                                        oldRtwTagNightMap = {},
+                                        effectiveOldInitialMap = {},
+                                        yearCarryoversMap = {},
                                         drivenYearMap = {},
                                         allocTargetsInMonth = {},
                                         perPersonAssignedWeightedInMonth = {},
@@ -3566,22 +4018,31 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const tn = perPersonRtwTagNightYear[key] || { tag: 0, nacht: 0 };
                                         const nef = perPersonNefInMonth[key] || 0;
                                         const itw = itwEnabled ? (perPersonItwInMonth[key] || 0) : 0;
+                                        const baseYearSoll = targetYearMap[key] || 0;
+                                        const effectiveYearSoll = effectiveYearSollMap[key] ?? baseYearSoll;
+                                        const carryoverObj = yearCarryoversMap[key] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
+                                        const carryover = typeof carryoverObj === 'object' ? carryoverObj.shifts : (Number(carryoverObj) || 0);
+                                        const carryoverTag = typeof carryoverObj === 'object' ? carryoverObj.tag : 0;
+                                        const carryoverNacht = typeof carryoverObj === 'object' ? carryoverObj.nacht : 0;
+                                        const carryoverWeekend = typeof carryoverObj === 'object' ? carryoverObj.weekend : 0;
+                                        const oldRtwProg = oldRtwProgressMap[key];
+                                        const oldTn = oldRtwTagNightMap[key] || { tag: 0, nacht: 0 };
                                         const rest = (() => {
-                                            const ty = targetYearMap[key] || 0;
                                             const dy = drivenYearMap[key] || 0;
-                                            return dy - ty;
+                                            return dy - effectiveYearSoll + carryover;
                                         })();
-                                        // Kumulative Differenz bis aktuellen Monat
-                                        const cumTarget = targetCumulativeMap?.[key] || 0;
-                                        const cumDriven = drivenCumulativeMap?.[key] || 0;
-                                        const cumDiff = cumTarget - cumDriven;
                                         const teilzeit = Number((p as any).teilzeit ?? 100) || 100;
                                         const hlfb = (p as any).fahrzeugfuehrerHLFB === 1;
                                         const ue50 = (p as any).ue50Monthly ? !!(p as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[p.id]?.[currentMonth];
                                         const lpal = (p as any).lpalMonthly ? !!(p as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[p.id]?.[currentMonth];
                                         const taucher = featureTaucher ? ((p as any).taucherMonthly ? !!(p as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[p.id]?.[currentMonth]) : false;
+                                        const oldRtwShifts = oldRtwProg ? oldRtwProg.remainingTotal : (effectiveOldInitialMap[key] ?? 0);
+                                        const remainingOldShifts = (featureOldRtwCalc && featureYearCarryover && !ue50 && !lpal) ? oldRtwShifts : 0;
+                                        // Kumulative Differenz bis aktuellen Monat inkl. Altschichten-Nachholbedarf
+                                        const cumTarget = targetCumulativeMap?.[key] || 0;
+                                        const cumDriven = drivenCumulativeMap?.[key] || 0;
+                                        const cumDiff = cumTarget - cumDriven - carryover + remainingOldShifts;
                                         const total = tn.tag + tn.nacht + nef + itw;
-                                        const oldRtwShifts = (p as any).old_rtw_shifts || 0;
                                         const weekend = perPersonWeekendInYear[key] || 0;
 
                                         // Prüfe ob für diesen Monat eine Übernahme vorliegt
@@ -3591,7 +4052,37 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             return ty === year && tm === (currentMonth + 1);
                                         });
 
-                                        return { key, name: p.name, target, count, tag: tn.tag, nacht: tn.nacht, nef, itw, weekend, rest, cumDiff, teilzeit, hlfb, ue50, lpal, taucher, total, oldRtwShifts, hasTransfer } as any;
+                                        return {
+                                            key,
+                                            name: p.name,
+                                            target,
+                                            count,
+                                            tag: tn.tag,
+                                            nacht: tn.nacht,
+                                            nef,
+                                            itw,
+                                            weekend,
+                                            rest,
+                                            cumDiff,
+                                            teilzeit,
+                                            hlfb,
+                                            ue50,
+                                            lpal,
+                                            taucher,
+                                            total,
+                                            drivenYear: drivenYearMap[key] || 0,
+                                            oldRtwShifts,
+                                            oldRtwTag: oldTn.tag,
+                                            oldRtwNacht: oldTn.nacht,
+                                            hasTransfer,
+                                            oldRtwProgress: oldRtwProg,
+                                            carryover,
+                                            carryoverTag,
+                                            carryoverNacht,
+                                            carryoverWeekend,
+                                            effectiveYearSoll,
+                                            baseYearSoll
+                                        } as any;
                                     });
                                     // Farbliche Hervorhebung: nur Personen mit Monats-Soll > 0 berücksichtigen, Rest (Jahr) auf 100%-Äquivalent normalisieren
                                     const itemsWithIndex = items.map((it, idx) => ({ ...it, idx }));
@@ -3697,7 +4188,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div className={styles.sidebarSub}></div>
                                             <Kontrollkasten
                                                 items={items}
-                                                showOldRtwShifts={featureOldRtwShifts}
+                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0)}
                                                 showWeekendShifts={showWeekendShifts}
                                                 showItw={itwEnabled}
                                                 availablePersonKeys={availablePersonKeys}
@@ -4070,6 +4561,11 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                     // Verwende gemeinsame SOLL-Berechnung (ITW-Tab)
                                     const {
                                         targetYearMap = {},
+                                        effectiveYearSollMap = {},
+                                        oldRtwProgressMap = {},
+                                        oldRtwTagNightMap = {},
+                                        effectiveOldInitialMap = {},
+                                        yearCarryoversMap = {},
                                         drivenYearMap = {},
                                         allocTargetsInMonth = {},
                                         perPersonAssignedWeightedInMonth = {},
@@ -4087,23 +4583,62 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const tn = perPersonRtwTagNightYear[key] || { tag: 0, nacht: 0 };
                                         const nef = perPersonNefInMonth[key] || 0;
                                         const itw = itwEnabled ? (perPersonItwInMonth[key] || 0) : 0;
+                                        const baseYearSoll = targetYearMap[key] || 0;
+                                        const effectiveYearSoll = effectiveYearSollMap[key] ?? baseYearSoll;
+                                        const carryoverObj = yearCarryoversMap[key] || { shifts: 0, tag: 0, nacht: 0, weekend: 0 };
+                                        const carryover = typeof carryoverObj === 'object' ? carryoverObj.shifts : (Number(carryoverObj) || 0);
+                                        const carryoverTag = typeof carryoverObj === 'object' ? carryoverObj.tag : 0;
+                                        const carryoverNacht = typeof carryoverObj === 'object' ? carryoverObj.nacht : 0;
+                                        const carryoverWeekend = typeof carryoverObj === 'object' ? carryoverObj.weekend : 0;
+                                        const oldRtwProg = oldRtwProgressMap[key];
+                                        const oldTn = oldRtwTagNightMap[key] || { tag: 0, nacht: 0 };
                                         const rest = (() => {
-                                            const ty = targetYearMap[key] || 0;
                                             const dy = drivenYearMap[key] || 0;
-                                            return dy - ty;
+                                            return dy - effectiveYearSoll + carryover;
                                         })();
-                                        const cumTarget = targetCumulativeMap?.[key] || 0;
-                                        const cumDriven = drivenCumulativeMap?.[key] || 0;
-                                        const cumDiff = cumTarget - cumDriven;
                                         const teilzeit = Number((p as any).teilzeit ?? 100) || 100;
                                         const hlfb = (p as any).fahrzeugfuehrerHLFB === 1;
                                         const ue50 = (p as any).ue50Monthly ? !!(p as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[p.id]?.[currentMonth];
                                         const lpal = (p as any).lpalMonthly ? !!(p as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[p.id]?.[currentMonth];
                                         const taucher = featureTaucher ? ((p as any).taucherMonthly ? !!(p as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[p.id]?.[currentMonth]) : false;
-                                        const oldRtwShifts = (p as any).oldRtwShifts || 0;
+                                        const oldRtwShifts = oldRtwProg ? oldRtwProg.remainingTotal : (effectiveOldInitialMap[key] ?? 0);
+                                        const remainingOldShifts = (featureOldRtwCalc && featureYearCarryover && !ue50 && !lpal) ? oldRtwShifts : 0;
+                                        // Kumulative Differenz bis aktuellen Monat inkl. Altschichten-Nachholbedarf
+                                        const cumTarget = targetCumulativeMap?.[key] || 0;
+                                        const cumDriven = drivenCumulativeMap?.[key] || 0;
+                                        const cumDiff = cumTarget - cumDriven - carryover + remainingOldShifts;
                                         const weekend = perPersonWeekendInYear[key] || 0;
                                         const total = tn.tag + tn.nacht + nef + itw;
-                                        return { key, name: p.name, target, count, tag: tn.tag, nacht: tn.nacht, nef, itw, weekend, rest, cumDiff, teilzeit, hlfb, ue50, lpal, taucher, total, oldRtwShifts } as any;
+                                        return {
+                                            key,
+                                            name: p.name,
+                                            target,
+                                            count,
+                                            tag: tn.tag,
+                                            nacht: tn.nacht,
+                                            nef,
+                                            itw,
+                                            weekend,
+                                            rest,
+                                            cumDiff,
+                                            teilzeit,
+                                            hlfb,
+                                            ue50,
+                                            lpal,
+                                            taucher,
+                                            total,
+                                            drivenYear: drivenYearMap[key] || 0,
+                                            oldRtwShifts,
+                                            oldRtwTag: oldTn.tag,
+                                            oldRtwNacht: oldTn.nacht,
+                                            oldRtwProgress: oldRtwProg,
+                                            carryover,
+                                            carryoverTag,
+                                            carryoverNacht,
+                                            carryoverWeekend,
+                                            effectiveYearSoll,
+                                            baseYearSoll
+                                        } as any;
                                     });
                                     const itemsWithIndex = items.map((it, idx) => ({ ...it, idx }));
                                     const eligible = itemsWithIndex.filter(it => !it.ue50 && !it.lpal && !it.isItwExternal && typeof it.rest === 'number' && Number.isFinite(it.rest));
@@ -4205,7 +4740,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div className={styles.sidebarSub}></div>
                                             <Kontrollkasten
                                                 items={items}
-                                                showOldRtwShifts={featureOldRtwShifts}
+                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0)}
                                                 showItw={itwEnabled}
                                                 highlightedPersonKey={highlightedPersonKey}
                                                 setHighlightedPersonKey={setHighlightedPersonKey}
@@ -4376,6 +4911,172 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         </div>
                     </div>
                 </div>
+            )}
+            {showWhoIsNextSelector && (() => {
+                const effectiveDate = selectedWhoIsNextDate || (days.length > 0 ? days[0].date : '');
+                const targetDay = days.find(d => d.date === effectiveDate) || days[0];
+
+                const isNefSelected = selectedWhoIsNextVehicleKey.startsWith('nef_');
+                const vehIdx = Number(selectedWhoIsNextVehicleKey.split('_')[1]) || 0;
+
+                let v: any;
+                let vehicleName: string;
+                let slotId: string;
+                let currentVal = '';
+                let nefShiftMode: 'tag' | 'nacht' | '24h' | undefined = undefined;
+
+                if (isNefSelected) {
+                    v = nefVehicles[vehIdx] || nefVehicles[0];
+                    vehicleName = v ? (v.name || nefName || `NEF ${vehIdx + 1}`) : 'NEF 1';
+                    slotId = `nef${vehIdx + 1}_assist`;
+                    currentVal = effectiveDate ? getAssignedValueFor(effectiveDate, slotId) : '';
+                    if (!currentVal && vehIdx === 0 && effectiveDate) {
+                        currentVal = getAssignedValueFor(effectiveDate, 'nef_assist');
+                    }
+                    const isReserve = v?.category === 'reserve';
+                    const dayStatus = v ? isVehicleActiveOnDate(
+                        effectiveDate,
+                        nefVehiclePeriods[v.id] || [],
+                        (vehicleSpecialDays || []).filter((s: any) => (s.vehicleType || 'nef') === 'nef' && Number(s.vehicleId) === Number(v.id)),
+                        isReserve
+                    ) : { active: true, shiftMode: '24h' };
+                    nefShiftMode = dayStatus.shiftMode === 'tag' ? 'tag' : (dayStatus.shiftMode === 'nacht' ? 'nacht' : (v?.occupancy_mode === 'tag' ? 'tag' : '24h'));
+                } else {
+                    v = rtwVehicles[vehIdx] || rtwVehicles[0];
+                    vehicleName = v ? (v.name || rtwNames[vehIdx] || `RTW ${vehIdx + 1}`) : 'RTW 1';
+                    slotId = `rtw${vehIdx + 1}_${selectedWhoIsNextSlotType}`;
+                    currentVal = effectiveDate ? getAssignedValueFor(effectiveDate, slotId) : '';
+                }
+                const currentName = currentVal ? findPersonLabelByValue(currentVal) : '';
+
+                return (
+                    <div style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                        <div style={{ background: '#fff', padding: 24, borderRadius: 12, width: 440, maxWidth: '95vw', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, borderBottom: '1px solid #e2e8f0', paddingBottom: 12 }}>
+                                <span style={{ fontSize: 22 }}>🔍</span>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: 17, color: '#1e293b' }}>Wer ist dran? – Schicht wählen</h3>
+                                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Intelligente Nachrücker-Suche bei RTW- &amp; NEF-Ausfall</div>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600, color: '#334155' }}>
+                                    Datum:
+                                    <select
+                                        value={effectiveDate}
+                                        onChange={e => setSelectedWhoIsNextDate(e.target.value)}
+                                        style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 'normal' }}
+                                    >
+                                        {days.map(d => (
+                                            <option key={d.date} value={d.date}>
+                                                {d.day}. {d.weekday} ({d.date})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+
+                                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600, color: '#334155' }}>
+                                    Fahrzeug:
+                                    <select
+                                        value={selectedWhoIsNextVehicleKey}
+                                        onChange={e => {
+                                            const newKey = e.target.value;
+                                            setSelectedWhoIsNextVehicleKey(newKey);
+                                            if (newKey.startsWith('nef_')) {
+                                                setSelectedWhoIsNextSlotType('assist');
+                                            } else if (selectedWhoIsNextSlotType === 'assist') {
+                                                setSelectedWhoIsNextSlotType('tag_1');
+                                            }
+                                        }}
+                                        style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 'normal' }}
+                                    >
+                                        <optgroup label="Rettungswagen (RTW)">
+                                            {rtwVehicles.map((veh, idx) => (
+                                                <option key={`rtw_${idx}`} value={`rtw_${idx}`}>
+                                                    {veh.name || rtwNames[idx] || `RTW ${idx + 1}`}
+                                                </option>
+                                            ))}
+                                        </optgroup>
+                                        {nefVehicles.length > 0 && (
+                                            <optgroup label="Notarzteinsatzfahrzeug (NEF)">
+                                                {nefVehicles.map((veh, idx) => (
+                                                    <option key={`nef_${idx}`} value={`nef_${idx}`}>
+                                                        {veh.name || nefName || `NEF ${idx + 1}`}
+                                                    </option>
+                                                ))}
+                                            </optgroup>
+                                        )}
+                                    </select>
+                                </label>
+
+                                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600, color: '#334155' }}>
+                                    Position / Schichtart:
+                                    <select
+                                        value={selectedWhoIsNextSlotType}
+                                        onChange={e => setSelectedWhoIsNextSlotType(e.target.value)}
+                                        disabled={isNefSelected}
+                                        style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 'normal', background: isNefSelected ? '#f1f5f9' : '#fff' }}
+                                    >
+                                        {isNefSelected ? (
+                                            <option value="assist">
+                                                Fahrzeugführer / NotSan (NEF – {nefShiftMode === 'tag' ? 'Tagdienst 07:00–19:00' : (nefShiftMode === 'nacht' ? 'Nachtdienst 19:00–07:00' : '24h Dienst')})
+                                            </option>
+                                        ) : (
+                                            <>
+                                                <option value="tag_1">Fahrzeugführer Tag (07:00 – 19:00 Uhr)</option>
+                                                <option value="nacht_1">Fahrzeugführer Nacht (19:00 – 07:00 Uhr)</option>
+                                                <option value="tag_2">Maschinist Tag (07:00 – 19:00 Uhr)</option>
+                                                <option value="nacht_2">Maschinist Nacht (19:00 – 07:00 Uhr)</option>
+                                            </>
+                                        )}
+                                    </select>
+                                </label>
+
+                                <div style={{ background: '#f8fafc', padding: 10, borderRadius: 6, border: '1px solid #e2e8f0', fontSize: 13 }}>
+                                    <span style={{ color: '#64748b' }}>Aktuell eingeteilt: </span>
+                                    <strong style={{ color: currentName ? '#b91c1c' : '#16a34a' }}>
+                                        {currentName ? `${currentName} (wird direkt umbesetzt)` : 'Frei / Unbesetzt'}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowWhoIsNextSelector(false)}
+                                    style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', color: '#475569', cursor: 'pointer', fontSize: 13 }}
+                                >
+                                    Abbrechen
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowWhoIsNextSelector(false);
+                                        if (targetDay) {
+                                            handleOpenWhoIsNext(slotId, targetDay.date, targetDay.dayOfYear, vehicleName, currentVal, nefShiftMode);
+                                        }
+                                    }}
+                                    style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
+                                >
+                                    Nachrücker suchen 🔍
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+            {whoIsNextResult && (
+                <WhoIsNextModal
+                    result={whoIsNextResult}
+                    currentAssignedName={whoIsNextCurrentName}
+                    onAssign={handleConfirmWhoIsNext}
+                    onClose={() => {
+                        setWhoIsNextResult(null);
+                        setWhoIsNextDayOfYear(null);
+                        setWhoIsNextCurrentName(undefined);
+                    }}
+                />
             )}
         </div>
     );

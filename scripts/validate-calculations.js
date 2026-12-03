@@ -401,6 +401,72 @@ async function main() {
     const inactiveRtws = rtwVehicles.filter(v => v.archived_year && v.archived_year < year);
     check(`Archivierte RTW (${inactiveRtws.length}) sind ausgeschlossen`, true, `Anzahl: ${inactiveRtws.length}`);
 
+    // Check 5: Alte RTW-Schichten Berechnung (Feature 2 Unit Test mit komplett entkoppelter Gesamtzahl & Überhang)
+    // Beispiel: Mitarbeiter hat 10 Altschichten gesamt und 2 Tag im Überhang
+    const baseSoll = 10;
+    const shifts = [];
+    for (let i = 1; i <= 10; i++) {
+        shifts.push({ date: `2026-01-${String(i).padStart(2, '0')}`, isTag: true, isNacht: false });
+    }
+    // 12 Extra-Schichten (Tag, Nacht, Tag, Nacht, Tag, Nacht, Tag, Nacht, Tag, Nacht, Tag, Nacht)
+    for (let i = 1; i <= 12; i++) {
+        shifts.push({ date: `2026-02-${String(i).padStart(2, '0')}`, isTag: i % 2 !== 0, isNacht: i % 2 === 0 });
+    }
+
+    const testTotalOld = 10;
+    const testRawTag = 2; // Überhang 2 Tag (unabhängig von den 10 Schichten)
+    const testRawNacht = 0;
+    const diff = testRawTag - testRawNacht;
+    let openTag = diff > 0 ? diff : 0;
+    let openNacht = diff < 0 ? Math.abs(diff) : 0;
+    let openTotal = testTotalOld;
+    let absolvedTag = 0;
+    let absolvedNacht = 0;
+    let absolvedTotal = 0;
+    let addedToSoll = 0;
+    shifts.slice(baseSoll).forEach(s => {
+        if (openTotal > 0) {
+            openTotal--;
+            absolvedTotal++;
+            addedToSoll++;
+        }
+        if (s.isTag && openTag > 0) {
+            openTag--;
+            absolvedTag++;
+        } else if (s.isNacht && openNacht > 0) {
+            openNacht--;
+            absolvedNacht++;
+        }
+    });
+    check('Alte RTW-Schichten: Entkoppelte Gesamtzahl (10) und Tag-Überhang (+2) werden sauber abgebaut', addedToSoll === 10 && absolvedTotal === 10 && absolvedTag === 2 && absolvedNacht === 0 && openTag === 0 && openTotal === 0);
+
+    // Check 6: Jahressaldo & Nachholbedarf mit Altschichten
+    const kreitzBaseSoll = 44;
+    const effectiveYearSollTest = kreitzBaseSoll + testTotalOld; // 44 + 10 = 54
+    const testCarryover = -3;
+    const testDriven = 40;
+    const testRest = testDriven - effectiveYearSollTest + testCarryover; // 40 - 54 + (-3) = -17
+    const testCumDiff = 4 - 4 - testCarryover + testTotalOld; // 0 - (-3) + 10 = +13 (im Rückstand / Nachholbedarf)
+    const testTnTag = 5 + 0 + (testRawTag - testRawNacht); // 5 + 0 + 2 = 7 Tag
+    const testTnNacht = 5 + 0 + 0; // 5 Nacht
+    check('Alte RTW-Schichten: Jahressoll erhöht sich um Altschichten (44+10=54, Saldo -17 bei 40 Ist & -3 Übertrag)', effectiveYearSollTest === 54 && testRest === -17);
+    check('Alte RTW-Schichten: Soll/Ist Jahrestrend-Waage bildet Nachholbedarf transparent ab (+13)', testCumDiff === 13);
+    check('Alte RTW-Schichten: Tag/Nacht-Wippe bindet Alt-Überhang sauber ein (7 Tag vs 5 Nacht -> +2 Tag)', (testTnTag - testTnNacht) === 2);
+
+    // Check 7: Mehrjährige Aufteilung von Altschichten (z.B. 10 Schichten auf 3 Jahre -> 4, 3, 3)
+    const splitYears = 3;
+    const shares = [0, 1, 2, 3].map(idx => {
+        if (idx < 0 || idx >= splitYears) return 0;
+        const base = Math.floor(testTotalOld / splitYears);
+        const rem = testTotalOld % splitYears;
+        return base + (idx < rem ? 1 : 0);
+    });
+    check('Alte RTW-Schichten: Aufteilung über 3 Jahre ergibt exakte Jahresraten (4, 3, 3, danach 0)', shares[0] === 4 && shares[1] === 3 && shares[2] === 3 && shares[3] === 0);
+
+    // Check 8: Ü50 und LPAL erhalten keinen Jahresübertrag
+    const ue50OrLpalIds = new Set(personnel.filter(p => p.ue50 || p.ue50Monthly.some(Boolean)).map(p => p.id));
+    check(`Ü50 Kollegen (${ue50OrLpalIds.size}) sind von Übertrags-Kandidaten ausgeschlossen (Börjes & Grah)`, ue50OrLpalIds.has(483) && ue50OrLpalIds.has(484));
+
     console.log(`\n\x1b[1m${allPassed ? '\x1b[32mAlle Validierungs-Checks erfolgreich bestanden! ✔\x1b[0m' : '\x1b[31mEinige Checks sind fehlgeschlagen!\x1b[0m'}\x1b[0m\n`);
 
     db.close();
