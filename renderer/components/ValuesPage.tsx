@@ -170,7 +170,7 @@ function usePersonnel(year: number, departmentName?: string) {
           old_rtw_shifts: Number(p.old_rtw_shifts) || 0,
           old_rtw_shifts_tag: Number(p.old_rtw_shifts_tag) || 0,
           old_rtw_shifts_nacht: Number(p.old_rtw_shifts_nacht) || 0,
-          old_rtw_years: Number(p.old_rtw_years) || 1,
+          old_rtw_years: p.old_rtw_years ?? null,
           old_rtw_start_year: p.old_rtw_start_year ?? null
         } as any;
       });

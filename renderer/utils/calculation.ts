@@ -795,8 +795,12 @@ export function resolveOldRtwShareForYear(
     const netTag = oldDiff > 0 ? oldDiff : 0;
     const netNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
 
-    const years = Math.max(1, Number(person.old_rtw_years ?? person.oldRtwYears ?? defaultYears) || 1);
-    const startYear = Number(person.old_rtw_start_year ?? person.oldRtwStartYear ?? fallbackStartYear) || fallbackStartYear;
+    const rawPersonYears = person.old_rtw_years ?? person.oldRtwYears;
+    const rawPersonStart = person.old_rtw_start_year ?? person.oldRtwStartYear;
+    // Wenn keine individuelle Dauer gesetzt wurde (null/undefined, oder Default 1 ohne Startjahr), gilt der Abteilungs-Standard
+    const hasCustomYears = rawPersonYears != null && !(Number(rawPersonYears) === 1 && rawPersonStart == null);
+    const years = Math.max(1, Number(hasCustomYears ? rawPersonYears : defaultYears) || 1);
+    const startYear = Number(rawPersonStart ?? fallbackStartYear) || fallbackStartYear;
     const yearIndex = year - startYear;
 
     return {

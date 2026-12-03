@@ -262,8 +262,7 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
             await db.exec("UPDATE personnel SET old_rtw_shifts_nacht = 0 WHERE old_rtw_shifts_nacht IS NULL");
         }
         if (!colsAfter.some((c: any) => c.name === 'old_rtw_years')) {
-            await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_years INTEGER DEFAULT 1");
-            await db.exec("UPDATE personnel SET old_rtw_years = 1 WHERE old_rtw_years IS NULL");
+            await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_years INTEGER DEFAULT NULL");
         }
         if (!colsAfter.some((c: any) => c.name === 'old_rtw_start_year')) {
             await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_start_year INTEGER DEFAULT NULL");
@@ -1229,7 +1228,8 @@ export const addPersonnel = async (db: AsyncDB, person: any) => {
     const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
     const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
     const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
-    const yearsOld = Math.max(1, Number(oldRtwYears ?? person.old_rtw_years) || 1);
+    const rawYearsOld = oldRtwYears ?? person.old_rtw_years;
+    const yearsOld = rawYearsOld != null ? Math.max(1, Number(rawYearsOld) || 1) : null;
     const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
 
     return await db.run(
@@ -1244,7 +1244,8 @@ export const updatePersonnel = async (db: AsyncDB, person: any) => {
     const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
     const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
     const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
-    const yearsOld = Math.max(1, Number(oldRtwYears ?? person.old_rtw_years) || 1);
+    const rawYearsOld = oldRtwYears ?? person.old_rtw_years;
+    const yearsOld = rawYearsOld != null ? Math.max(1, Number(rawYearsOld) || 1) : null;
     const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
 
     await db.run(

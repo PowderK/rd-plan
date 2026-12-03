@@ -546,7 +546,8 @@ const EditPerson: React.FC = () => {
           setOldRtwShiftsNacht(normNacht);
           const defYearsSetting = await (window as any).api.getSetting(`old_rtw_default_years_${person.department || department || '1. Abteilung'}`);
           const defYears = Math.max(1, Number(defYearsSetting) || 1);
-          setOldRtwYears(Math.max(1, Number(person.old_rtw_years) || defYears));
+          const hasCustomYears = person.old_rtw_years != null && !(Number(person.old_rtw_years) === 1 && person.old_rtw_start_year == null);
+          setOldRtwYears(hasCustomYears ? Math.max(1, Number(person.old_rtw_years) || defYears) : defYears);
           if (person.old_rtw_start_year) {
             setOldRtwStartYear(Number(person.old_rtw_start_year));
           }
