@@ -24,6 +24,7 @@ interface KontrollkastenItem {
   itw: number;
   weekend?: number;
   total: number;
+  drivenYear?: number;
   tag?: number;
   nacht?: number;
   rest: number;
@@ -34,6 +35,15 @@ interface KontrollkastenItem {
   teilzeit?: number;
   presenceRemainingByPerson?: number;
   oldRtwShifts?: number;
+  oldRtwTag?: number;
+  oldRtwNacht?: number;
+  oldRtwProgress?: any;
+  carryover?: number;
+  carryoverTag?: number;
+  carryoverNacht?: number;
+  carryoverWeekend?: number;
+  effectiveYearSoll?: number;
+  baseYearSoll?: number;
   hasTransfer?: boolean;
   isItwExternal?: boolean;
 }
@@ -196,12 +206,13 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
           const personTooltip = `${it.name}${personMetaDetails ? ` (${personMetaDetails})` : ''} — Klicken zum Hervorheben in der Einteilung`;
 
           const trendDiffText = it.cumDiff > 0 
-            ? `${it.cumDiff} Schicht(en) im Rückstand (Rot)` 
+            ? `${it.cumDiff} Schicht(en) im Rückstand / Nachholbedarf (Rot)` 
             : it.cumDiff < 0 
               ? `${Math.abs(it.cumDiff)} Schicht(en) im Vorsprung (Grün)` 
               : 'Genau im Plan (Soll = Ist)';
 
-          const sollIstTooltip = `${it.name}: ${it.target === '' ? 0 : it.target} Soll | ${it.count} Ist im Monat${it.hasTransfer ? ' (inkl. Schichtübernahme)' : ''} — Jahrestrend: ${trendDiffText}`;
+          const altInfo = it.oldRtwShifts ? ` (inkl. ${it.oldRtwShifts} offene Altschichten)` : '';
+          const sollIstTooltip = `${it.name}: ${it.target === '' ? 0 : it.target} Soll | ${it.count} Ist im Monat${it.hasTransfer ? ' (inkl. Schichtübernahme)' : ''}${altInfo} — Jahrestrend: ${trendDiffText}`;
 
           return (
             <React.Fragment key={idx}>
@@ -264,7 +275,11 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                 {showWeekendShifts && (
                   <span 
                     className={styles.sidebarVal} 
-                    title={`${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en)`}
+                    title={
+                      it.carryoverWeekend
+                        ? `${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en) (davon ${it.carryoverWeekend > 0 ? `+${it.carryoverWeekend}` : it.carryoverWeekend} Übertrag aus Vorjahr)`
+                        : `${it.name}: ${typeof it.weekend === 'number' ? it.weekend : 0} Wochenendschicht(en)`
+                    }
                     style={{ textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, color: weekendColor, fontWeight: weekendColor ? 600 : undefined, cursor: 'help' }}
                   >
                     {typeof it.weekend === 'number' ? it.weekend : '–'}
@@ -275,8 +290,28 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                 {showOldRtwShifts && (
                   <span 
                     className={styles.sidebarVal} 
-                    title={`${it.name}: ${it.oldRtwShifts || 0} alte RTW-Schichten`}
-                    style={{ textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, color: '#666', cursor: 'help' }}
+                    title={(() => {
+                      if (!it.oldRtwProgress) return `${it.name}: ${it.oldRtwShifts || 0} alte RTW-Schichten`;
+                      const monthlyParts = Array.isArray(it.oldRtwProgress.completedByMonth)
+                        ? it.oldRtwProgress.completedByMonth
+                            .map((cnt: number, mIdx: number) => (cnt > 0 ? `${MONTH_NAMES[mIdx].slice(0, 3)}: ${cnt}` : null))
+                            .filter(Boolean)
+                        : [];
+                      const monthlyLine = monthlyParts.length > 0 ? `\nAbgebaut in Monaten: ${monthlyParts.join(', ')}` : '';
+                      return `${it.name}: Alte RTW-Schichten aus Altsystem: ${it.oldRtwProgress.initialTotal} (${it.oldRtwProgress.initialTag} Tag, ${it.oldRtwProgress.initialNacht} Nacht)\n` +
+                        `Bereits abgeleistet: ${it.oldRtwProgress.completedTotal} (${it.oldRtwProgress.completedTag} Tag, ${it.oldRtwProgress.completedNacht} Nacht)\n` +
+                        `Noch offen: ${it.oldRtwProgress.remainingTotal} (${it.oldRtwProgress.remainingTag} Tag, ${it.oldRtwProgress.remainingNacht} Nacht)\n` +
+                        `Auf Jahressoll addiert: +${it.oldRtwProgress.addedToSoll} Schichten${monthlyLine}`;
+                    })()}
+                    style={{
+                      textAlign: 'center',
+                      fontSize: 11,
+                      borderRight: '1px solid var(--line)',
+                      paddingRight: 4,
+                      color: it.oldRtwProgress && it.oldRtwProgress.remainingTotal === 0 && it.oldRtwProgress.initialTotal > 0 ? '#16a34a' : '#666',
+                      fontWeight: it.oldRtwProgress && it.oldRtwProgress.remainingTotal === 0 && it.oldRtwProgress.initialTotal > 0 ? 700 : undefined,
+                      cursor: 'help'
+                    }}
                   >
                     {it.oldRtwShifts || 0}
                   </span>
@@ -286,11 +321,14 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                 {!it.ue50 && !it.lpal && (
                   <span 
                     className={styles.sidebarVal} 
-                    title={
-                      typeof it.rest === 'number' && it.rest < 0
-                        ? `${it.name} Jahressaldo (Gesamt): ${it.rest} Schichten (noch ${Math.abs(it.rest)} Schichten bis zum Jahresziel)`
-                        : `${it.name} Jahressaldo (Gesamt): +${it.rest || 0} Schichten (Jahresziel erreicht/übererfüllt)`
-                    }
+                    title={(() => {
+                      if (typeof it.rest !== 'number') return `${it.name} Jahressaldo: –`;
+                      const oldTotal = it.oldRtwProgress ? it.oldRtwProgress.initialTotal : (it.oldRtwShifts || 0);
+                      const oldSollStr = oldTotal > 0 ? ` + ${oldTotal} Altschichten = ${it.effectiveYearSoll}` : '';
+                      const carryoverStr = it.carryover ? ` | Übertrag Vorjahr: ${it.carryover > 0 ? `+${it.carryover}` : it.carryover}` : '';
+                      return `${it.name} Jahressaldo (Gesamt): ${it.rest > 0 ? `+${it.rest}` : it.rest} Schichten\n` +
+                        `(Geleistet: ${it.drivenYear ?? it.total ?? 0} | Jahressoll: ${it.baseYearSoll ?? '–'}${oldSollStr}${carryoverStr})`;
+                    })()}
                     style={{ ...restStyle, textAlign: 'center', fontSize: 11, borderRight: '1px solid var(--line)', paddingRight: 4, cursor: 'help' }}
                   >
                     {Number.isFinite(it.rest) ? it.rest : '–'}
@@ -319,7 +357,18 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                         : diff < 0 
                           ? `${Math.abs(diff)} mehr Nacht-Schicht(en)` 
                           : 'ausgeglichen';
-                      const tnTooltip = `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag / ${nachtCount} Nacht (${tnDiffText})`;
+
+                      const tagParts: string[] = [];
+                      if (it.carryoverTag) tagParts.push(`${it.carryoverTag > 0 ? `+${it.carryoverTag}` : it.carryoverTag} Übertrag`);
+                      if (it.oldRtwTag) tagParts.push(`${it.oldRtwTag > 0 ? `+${it.oldRtwTag}` : it.oldRtwTag} Alt-Überhang`);
+                      const tagDetail = tagParts.length > 0 ? ` (${tagParts.join(', ')})` : '';
+
+                      const nachtParts: string[] = [];
+                      if (it.carryoverNacht) nachtParts.push(`${it.carryoverNacht > 0 ? `+${it.carryoverNacht}` : it.carryoverNacht} Übertrag`);
+                      if (it.oldRtwNacht) nachtParts.push(`${it.oldRtwNacht > 0 ? `+${it.oldRtwNacht}` : it.oldRtwNacht} Alt-Überhang`);
+                      const nachtDetail = nachtParts.length > 0 ? ` (${nachtParts.join(', ')})` : '';
+
+                      const tnTooltip = `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag${tagDetail} / ${nachtCount} Nacht${nachtDetail} (${tnDiffText})`;
 
                       return (
                         <div

@@ -312,7 +312,12 @@ interface PersonnelOverviewProps {
 }
 
 const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: string }> = ({ setFooterActions, departmentName }) => {
-  const [activeTab, setActiveTab] = useState<'stammpersonal' | 'azubis' | 'ärzte' | 'gäste'>('stammpersonal');
+  const [activeTab, setActiveTab] = useState<'stammpersonal' | 'azubis' | 'ärzte' | 'gäste' | 'uebernahmen'>('stammpersonal');
+  const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
+  const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
+  const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
+  const [yearCarryoversMap, setYearCarryoversMap] = useState<Record<number, Record<number, any>>>({});
+  const [carryoverYears, setCarryoverYears] = useState<number[]>([]);
   const [itwEnabled, setItwEnabled] = useState<boolean>(false);
   const [personnel, setPersonnel] = useState<Person[]>([]);
   const [azubis, setAzubis] = useState<Azubi[]>([]);
@@ -442,6 +447,53 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
     }
   }, []);
 
+  const loadCarryovers = useCallback(async () => {
+    try {
+      const curDept = departmentName || '1. Abteilung';
+      const cFeat = await (window as any).api.getSetting(`feature_year_carryover_${curDept}`);
+      const oFeat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${curDept}`);
+      const oCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${curDept}`);
+      setFeatureYearCarryover(cFeat === 'true' || cFeat === true);
+      setFeatureOldRtwShifts(oFeat === 'true' || oFeat === true);
+      setFeatureOldRtwCalc(oCalc === 'true' || oCalc === true);
+
+      // Determine available years from plannings or current year
+      const plannings = (await (window as any).api.getYearPlannings?.()) || [];
+      const deptPlannings = plannings.filter((yp: any) => (yp.department || '1. Abteilung') === curDept);
+      const curYear = new Date().getFullYear();
+      const yearsSet = new Set<number>([curYear, curYear - 1]);
+      deptPlannings.forEach((yp: any) => {
+        yearsSet.add(Number(yp.year));
+        yearsSet.add(Number(yp.year) - 1);
+      });
+      const sortedYears = Array.from(yearsSet).sort((a, b) => a - b);
+      setCarryoverYears(sortedYears);
+
+      // Load year carryovers for these years
+      const map: Record<number, Record<number, { shifts: number; tag: number; nacht: number; weekend: number }>> = {};
+      for (const yr of sortedYears) {
+        try {
+          const rows = await (window as any).api.getYearCarryovers?.(yr);
+          if (Array.isArray(rows)) {
+            rows.forEach((r: any) => {
+              const pId = Number(r.person_id);
+              if (!map[pId]) map[pId] = {};
+              map[pId][yr] = {
+                shifts: Number(r.carryover_shifts) || 0,
+                tag: Number(r.carryover_tag) || 0,
+                nacht: Number(r.carryover_nacht) || 0,
+                weekend: Number(r.carryover_weekend) || 0
+              };
+            });
+          }
+        } catch { }
+      }
+      setYearCarryoversMap(map);
+    } catch (err) {
+      console.warn('Fehler beim Laden der Übertragsdaten:', err);
+    }
+  }, [departmentName]);
+
   const loadItws = useCallback(async () => {
     try {
       const list = await (window as any).api.getItwDoctors();
@@ -517,6 +569,7 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
     loadAllDepartmentPeriods();
     loadRoles();
     loadItwFeature();
+    loadCarryovers();
     const handler = (_event: any) => {
       // console.log('[Renderer] personnel-updated Event empfangen');
       loadPersonnel();
@@ -524,8 +577,11 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
       loadItws();
       loadQualificationPeriods();
       loadActivePeriods();
+      loadCarryovers();
     };
     (window as any).api.onPersonnelUpdated?.(handler);
+    const carryoverHandler = () => loadCarryovers();
+    (window as any).api.onYearCarryoversUpdated?.(carryoverHandler);
     // subscribe to azubi broadcasts from main
     const azubiHandler = (_event: any) => {
       // console.log('[Renderer] azubis-updated Event empfangen');
@@ -566,6 +622,7 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
       (window as any).api.offItwUpdated?.(itwHandler);
       (window as any).api.offGuestsUpdated?.(guestsHandler);
       (window as any).api.offSettingsUpdated?.(settingsHandler);
+      (window as any).api.offYearCarryoversUpdated?.(carryoverHandler);
       window.removeEventListener('message', messageHandler);
     };
   }, [loadPersonnel, loadAzubis, departmentName, loadGuests]);
@@ -1583,7 +1640,7 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                 </button>
 
                 <button
-                  onClick={() => setFormatModal({ action: 'import', category: activeTab })}
+                  onClick={() => setFormatModal({ action: 'import', category: (activeTab === 'uebernahmen' ? 'stammpersonal' : activeTab) })}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -1608,7 +1665,7 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                 </button>
 
                 <button
-                  onClick={() => setFormatModal({ action: 'export', category: activeTab })}
+                  onClick={() => setFormatModal({ action: 'export', category: (activeTab === 'uebernahmen' ? 'stammpersonal' : activeTab) })}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -1741,6 +1798,22 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
               >
                 Gäste
               </button>
+              {(featureYearCarryover || featureOldRtwShifts) && (
+                <button
+                  onClick={() => setActiveTab('uebernahmen')}
+                  style={{
+                    padding: '8px 16px',
+                    border: 'none',
+                    borderBottom: activeTab === 'uebernahmen' ? '3px solid #0ea5e9' : '3px solid transparent',
+                    background: activeTab === 'uebernahmen' ? '#f8f9fa' : 'transparent',
+                    fontWeight: activeTab === 'uebernahmen' ? 600 : 400,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  Übernahmen
+                </button>
+              )}
             </div>
           </div>
           {/* Ende Sticky Container */}
@@ -2499,6 +2572,134 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                     ))}
                     {guests.length === 0 && (
                       <tr><td colSpan={4} style={{textAlign: 'center', padding: '16px', color: '#666'}}>Keine Gäste angelegt</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Übernahmen Tab */}
+            {activeTab === 'uebernahmen' && (
+              <div>
+                <div style={{ marginBottom: 12, padding: '10px 14px', background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <strong style={{ fontSize: 14, color: '#1e293b' }}>Übersicht der Schichtübernahmen & Altschichten</strong>
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                      Zeigt alle erfassten Jahresüberträge (☀️ Tag / 🌙 Nacht / 🏖️ WE) und alte RTW-Schichten je Mitarbeiter. Doppelklick oder „Bearbeiten“ öffnet die Personaldetails.
+                    </div>
+                  </div>
+                </div>
+
+                <table className={styles.table}>
+                  <thead>
+                    <tr className={styles.thead}>
+                      <th style={{ minWidth: 160 }}>Name</th>
+                      <th style={{ minWidth: 140 }}>Vorname</th>
+                      {featureOldRtwShifts && (
+                        <th style={{ minWidth: 160, background: '#f0fdf4', color: '#166534' }}>
+                          Alte RTW-Schichten
+                        </th>
+                      )}
+                      {carryoverYears.map(yr => (
+                        <th key={yr} style={{ minWidth: 150, background: '#f0f9ff', color: '#0369a1' }}>
+                          Übernahme {yr}
+                        </th>
+                      ))}
+                      <th style={{ width: 100 }} className={styles.center}>Aktionen</th>
+                    </tr>
+                  </thead>
+                  <tbody className={styles.tbody}>
+                    {activePersonnel.map((person: Person) => {
+                      const oldTotal = (person as any).old_rtw_shifts || 0;
+                      const oldTag = (person as any).old_rtw_shifts_tag || 0;
+                      const oldNacht = (person as any).old_rtw_shifts_nacht || 0;
+
+                      return (
+                        <tr
+                          key={person.id}
+                          className={styles.row}
+                          onDoubleClick={() => (window as any).api.openEditPersonWindow(person.id, 'uebernahmen')}
+                        >
+                          <td style={{ fontWeight: 600 }}>{person.name}</td>
+                          <td>{person.vorname}</td>
+                          {featureOldRtwShifts && (
+                            <td style={{ background: '#f0fdf4' }}>
+                              {oldTotal > 0 || oldTag > 0 || oldNacht > 0 ? (
+                                <div>
+                                  {oldTotal > 0 && (
+                                    <strong style={{ color: '#166534' }}>{oldTotal} {oldTotal === 1 ? 'Schicht' : 'Schichten'}</strong>
+                                  )}
+                                  {featureOldRtwCalc && (
+                                    <div style={{ fontSize: 11, marginTop: 2 }}>
+                                      {oldTag > 0 ? (
+                                        <span style={{ color: '#d97706', fontWeight: 600 }}>☀️ +{oldTag} Tag</span>
+                                      ) : oldNacht > 0 ? (
+                                        <span style={{ color: '#2563eb', fontWeight: 600 }}>🌙 +{oldNacht} Nacht</span>
+                                      ) : (
+                                        <span style={{ color: '#15803d' }}>⚖️ Ausgeglichen</span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span style={{ color: '#94a3b8' }}>—</span>
+                              )}
+                            </td>
+                          )}
+                          {carryoverYears.map(yr => {
+                            const data = yearCarryoversMap[person.id]?.[yr];
+                            if (!data || (data.shifts === 0 && data.tag === 0 && data.nacht === 0 && data.weekend === 0)) {
+                              return (
+                                <td key={yr} style={{ color: '#94a3b8' }}>—</td>
+                              );
+                            }
+                            const sign = data.shifts > 0 ? '+' : '';
+                            return (
+                              <td key={yr} style={{ background: '#f0f9ff' }}>
+                                <div style={{ fontWeight: 600, color: data.shifts > 0 ? '#15803d' : data.shifts < 0 ? '#b91c1c' : '#334155' }}>
+                                  {sign}{data.shifts} Schichten
+                                </div>
+                                <div style={{ fontSize: 11, color: '#64748b' }}>
+                                  {data.tag > 0 ? (
+                                    <span style={{ color: '#d97706', fontWeight: 600 }}>☀️ +{data.tag} Tag</span>
+                                  ) : data.nacht > 0 ? (
+                                    <span style={{ color: '#2563eb', fontWeight: 600 }}>🌙 +{data.nacht} Nacht</span>
+                                  ) : (
+                                    <span>⚖️ Ausgeglichen</span>
+                                  )}
+                                  {data.weekend !== 0 && (
+                                    <span style={{ marginLeft: 4, color: '#0284c7' }}>| 🏖️ {data.weekend > 0 ? `+${data.weekend}` : data.weekend}</span>
+                                  )}
+                                </div>
+                              </td>
+                            );
+                          })}
+                          <td className={styles.center}>
+                            <button
+                              type="button"
+                              onClick={() => (window as any).api.openEditPersonWindow(person.id, 'uebernahmen')}
+                              style={{
+                                padding: '4px 8px',
+                                fontSize: 12,
+                                background: '#0ea5e9',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 4,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Bearbeiten
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {activePersonnel.length === 0 && (
+                      <tr>
+                        <td colSpan={2 + (featureOldRtwShifts ? 1 : 0) + carryoverYears.length + 1} style={{ textAlign: 'center', padding: '16px', color: '#666' }}>
+                          Kein aktives Personal vorhanden
+                        </td>
+                      </tr>
                     )}
                   </tbody>
                 </table>

@@ -5,6 +5,7 @@ import SettingsImportExport from './SettingsImportExport';
 import { BUILD_INFO } from '../buildInfo';
 import appVersionInfo from '../../version.json';
 import { AuditLogViewer } from './AuditLogViewer';
+import { YearCarryoverModal } from './YearCarryoverModal';
 import './SettingsMenuTables.css';
 import styles from './PersonnelOverview.module.css';
 import {
@@ -165,11 +166,25 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   const [showYearImportAzubiPeriodDialog, setShowYearImportAzubiPeriodDialog] = useState(false);
   const [yearImportAzubisWithoutPeriod, setYearImportAzubisWithoutPeriod] = useState<Array<{ azubiId: number; azubiName: string; importDateRange: { start: string; end: string } }>>([]);
   // Feature toggles
+  const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
+  const [showYearCarryoverModal, setShowYearCarryoverModal] = useState(false);
+  const [carryoverTargetYear, setCarryoverTargetYear] = useState<number | null>(null);
+  const [availableVorjahre, setAvailableVorjahre] = useState<Set<number>>(new Set());
   const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
+  const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
+  const [oldRtwDefaultYears, setOldRtwDefaultYears] = useState(1);
   const [featureShiftTransfers, setFeatureShiftTransfers] = useState(false);
   const [featureTaucher, setFeatureTaucher] = useState(true);
   const [featureAutoUe50, setFeatureAutoUe50] = useState(true);
   const [itwFeatureEnabled, setItwFeatureEnabled] = useState(false);
+  // "Wer ist dran?" Feature & Scoring Konfiguration
+  const [featureWhoIsNext, setFeatureWhoIsNext] = useState<boolean>(true);
+  const [whoIsNextStrictPrevNight, setWhoIsNextStrictPrevNight] = useState<boolean>(true);
+  const [whoIsNextWeightBalance, setWhoIsNextWeightBalance] = useState<number>(25);
+  const [whoIsNextWeightTypeFit, setWhoIsNextWeightTypeFit] = useState<number>(25);
+  const [whoIsNextWeightPrevDuty, setWhoIsNextWeightPrevDuty] = useState<number>(20);
+  const [whoIsNextWeightAbstinence, setWhoIsNextWeightAbstinence] = useState<number>(15);
+  const [whoIsNextWeightWeekend, setWhoIsNextWeightWeekend] = useState<number>(15);
   const [activeCategory, setActiveCategory] = useState<'general' | 'roster' | 'features' | 'itw' | 'qualifications' | 'roles' | 'audit'>(activeCategoryProp || 'general');
 
   useEffect(() => {
@@ -243,11 +258,21 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       weekendSundayNight,
       weekendHolidayDay,
       weekendHolidayNight,
+      featureYearCarryover,
       featureOldRtwShifts,
+      featureOldRtwCalc,
+      oldRtwDefaultYears,
       featureShiftTransfers,
       featureTaucher,
       featureAutoUe50,
       itwFeatureEnabled,
+      featureWhoIsNext,
+      whoIsNextStrictPrevNight,
+      whoIsNextWeightBalance,
+      whoIsNextWeightTypeFit,
+      whoIsNextWeightPrevDuty,
+      whoIsNextWeightAbstinence,
+      whoIsNextWeightWeekend,
       roles: normalizedRoles,
       auswertungByType: sortedAuswertung,
       colorByType: sortedColors,
@@ -275,11 +300,21 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
     weekendSundayNight,
     weekendHolidayDay,
     weekendHolidayNight,
+    featureYearCarryover,
     featureOldRtwShifts,
+    featureOldRtwCalc,
+    oldRtwDefaultYears,
     featureShiftTransfers,
     featureTaucher,
     featureAutoUe50,
     itwFeatureEnabled,
+    featureWhoIsNext,
+    whoIsNextStrictPrevNight,
+    whoIsNextWeightBalance,
+    whoIsNextWeightTypeFit,
+    whoIsNextWeightPrevDuty,
+    whoIsNextWeightAbstinence,
+    whoIsNextWeightWeekend,
     roles,
     auswertungByType,
     colorByType,
@@ -573,12 +608,25 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       await (window as any).api.setSetting('weekend_holiday_day', weekendHolidayDay ? 'true' : 'false');
       await (window as any).api.setSetting('weekend_holiday_night', weekendHolidayNight ? 'true' : 'false');
       // Feature toggles pro Abteilung speichern
+      await (window as any).api.setSetting(`feature_year_carryover_${selectedDepartment}`, featureYearCarryover ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_old_rtw_shifts_${selectedDepartment}`, featureOldRtwShifts ? 'true' : 'false');
+      await (window as any).api.setSetting(`feature_old_rtw_calc_${selectedDepartment}`, (featureOldRtwCalc && featureYearCarryover) ? 'true' : 'false');
+      await (window as any).api.setSetting(`old_rtw_default_years_${selectedDepartment}`, String(Math.max(1, Number(oldRtwDefaultYears) || 1)));
       await (window as any).api.setSetting(`feature_shift_transfers_${selectedDepartment}`, featureShiftTransfers ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_taucher_${selectedDepartment}`, featureTaucher ? 'true' : 'false');
       await (window as any).api.setSetting('feature_taucher', featureTaucher ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_auto_ue50_${selectedDepartment}`, featureAutoUe50 ? 'true' : 'false');
       await (window as any).api.setSetting('feature_auto_ue50', featureAutoUe50 ? 'true' : 'false');
+      // "Wer ist dran?" Feature und Scoring pro Abteilung speichern
+      await (window as any).api.setSetting(`feature_who_is_next_${selectedDepartment}`, featureWhoIsNext ? 'true' : 'false');
+      await (window as any).api.setSetting(`who_is_next_strict_prev_night_${selectedDepartment}`, whoIsNextStrictPrevNight ? 'true' : 'false');
+      await (window as any).api.setSetting(`who_is_next_weights_${selectedDepartment}`, JSON.stringify({
+        shiftBalance: Number(whoIsNextWeightBalance) || 0,
+        shiftTypeFit: Number(whoIsNextWeightTypeFit) || 0,
+        previousDuty: Number(whoIsNextWeightPrevDuty) || 0,
+        abstinence: Number(whoIsNextWeightAbstinence) || 0,
+        weekend: Number(whoIsNextWeightWeekend) || 0
+      }));
       // ITW global speichern
       await (window as any).api.setSetting('itw', itwFeatureEnabled ? 'true' : 'false');
       await (window as any).api.setSetting('itw_rotation_pattern', JSON.stringify(itwRotationPhases));
@@ -692,6 +740,30 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   }, [selectedDepartment, yearPlannings, selectedYearPlanningIndex]);
 
   useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      const yearsToCheck = yearPlannings
+        .filter(yp => (yp.department || '1. Abteilung') === selectedDepartment)
+        .map(yp => yp.year - 1);
+      const withData = new Set<number>();
+      for (const y of yearsToCheck) {
+        if (yearPlannings.some(other => other.year === y && (other.department || '1. Abteilung') === selectedDepartment)) {
+          withData.add(y);
+          continue;
+        }
+        try {
+          const roster = await (window as any).api?.getDutyRoster?.(y, selectedDepartment);
+          if (Array.isArray(roster) && roster.length > 0) {
+            withData.add(y);
+          }
+        } catch { }
+      }
+      if (isMounted) setAvailableVorjahre(withData);
+    })();
+    return () => { isMounted = false; };
+  }, [yearPlannings, selectedDepartment]);
+
+  useEffect(() => {
     if (selectedItwPatternIndex != null && selectedItwPatternIndex >= itwPatternSeqs.length) {
       setSelectedItwPatternIndex(null);
     }
@@ -710,10 +782,24 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   // Lade Features und Rollen pro Abteilung wenn sich selectedDepartment ändert
   useEffect(() => {
     (async () => {
+      let isCarryoverActive = false;
       try {
         // Feature toggles pro Abteilung laden
+        const yearCarryover = await (window as any).api.getSetting(`feature_year_carryover_${selectedDepartment}`);
+        isCarryoverActive = yearCarryover === 'true';
+        setFeatureYearCarryover(isCarryoverActive);
+      } catch { }
+      try {
         const oldRtw = await (window as any).api.getSetting(`feature_old_rtw_shifts_${selectedDepartment}`);
         setFeatureOldRtwShifts(oldRtw === 'true');
+      } catch { }
+      try {
+        const oldRtwCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${selectedDepartment}`);
+        setFeatureOldRtwCalc(oldRtwCalc === 'true' && isCarryoverActive);
+      } catch { }
+      try {
+        const defYears = await (window as any).api.getSetting(`old_rtw_default_years_${selectedDepartment}`);
+        setOldRtwDefaultYears(Math.max(1, Number(defYears) || 1));
       } catch { }
       try {
         const shiftTransfers = await (window as any).api.getSetting(`feature_shift_transfers_${selectedDepartment}`);
@@ -735,6 +821,31 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
         } else {
           const globUe50 = await (window as any).api.getSetting('feature_auto_ue50');
           setFeatureAutoUe50(globUe50 === null || globUe50 === undefined ? true : (globUe50 === 'true' || globUe50 === true || globUe50 === '1'));
+        }
+      } catch { }
+      try {
+        const whoIsNextVal = await (window as any).api.getSetting(`feature_who_is_next_${selectedDepartment}`);
+        setFeatureWhoIsNext(whoIsNextVal === null || whoIsNextVal === undefined ? true : (whoIsNextVal === 'true' || whoIsNextVal === true || whoIsNextVal === '1'));
+      } catch { }
+      try {
+        const strictVal = await (window as any).api.getSetting(`who_is_next_strict_prev_night_${selectedDepartment}`);
+        setWhoIsNextStrictPrevNight(strictVal === null || strictVal === undefined ? true : (strictVal === 'true' || strictVal === true || strictVal === '1'));
+      } catch { }
+      try {
+        const rawWeights = await (window as any).api.getSetting(`who_is_next_weights_${selectedDepartment}`);
+        if (rawWeights) {
+          const parsed = typeof rawWeights === 'string' ? JSON.parse(rawWeights) : rawWeights;
+          setWhoIsNextWeightBalance(parsed.shiftBalance ?? 25);
+          setWhoIsNextWeightTypeFit(parsed.shiftTypeFit ?? 25);
+          setWhoIsNextWeightPrevDuty(parsed.previousDuty ?? 20);
+          setWhoIsNextWeightAbstinence(parsed.abstinence ?? 15);
+          setWhoIsNextWeightWeekend(parsed.weekend ?? 15);
+        } else {
+          setWhoIsNextWeightBalance(25);
+          setWhoIsNextWeightTypeFit(25);
+          setWhoIsNextWeightPrevDuty(20);
+          setWhoIsNextWeightAbstinence(15);
+          setWhoIsNextWeightWeekend(15);
         }
       } catch { }
       try {
@@ -1622,6 +1733,31 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                           >
                             Jahr importieren
                           </button>
+                          {featureYearCarryover && (availableVorjahre.has(yp.year - 1) || yearPlannings.some(other => other.year === yp.year - 1 && (other.department || '1. Abteilung') === selectedDepartment)) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCarryoverTargetYear(yp.year);
+                                setShowYearCarryoverModal(true);
+                              }}
+                              style={{
+                                padding: '4px 10px',
+                                fontSize: 12,
+                                background: '#16a34a',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4
+                              }}
+                              title={`Schichtübernahme aus Vorjahr (${yp.year - 1}) in das Planungsjahr ${yp.year} durchführen`}
+                            >
+                              🔄 Schichtübernahme aus {yp.year - 1}
+                            </button>
+                          )}
                         </>
                       ) : (
                         <>
@@ -1921,6 +2057,115 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
         {activeCategory === 'features' && (
           <div>
             <div style={{ display: 'grid', gap: 14, maxWidth: 980 }}>
+              {/* „Wer ist dran?“-Nachrücker-Suche */}
+              <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
+                <input
+                  type="checkbox"
+                  id="featureWhoIsNext"
+                  checked={featureWhoIsNext}
+                  onChange={e => setFeatureWhoIsNext(e.target.checked)}
+                  style={{ marginTop: 2 }}
+                />
+                <div>
+                  <label htmlFor="featureWhoIsNext" style={{ cursor: 'pointer', margin: 0 }}>
+                    <strong>„Wer ist dran?“-Nachrücker-Suche (RTW- &amp; NEF-Ausfall)</strong>
+                    <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
+                      Aktiviert den Button „Wer ist dran?“ im Dienstplan für die <strong>{selectedDepartment}</strong> zur intelligenten Nachbesetzung bei RTW- und NEF-Ausfällen aus den verfügbaren Wachdienst-Kollegen (mit 'V').
+                    </div>
+                  </label>
+
+                  {featureWhoIsNext && (
+                    <div style={{ marginTop: 12, padding: 14, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <div>
+                        <strong style={{ fontSize: '0.9em', display: 'block', marginBottom: 6, color: '#1e293b' }}>
+                          Filterregeln (Stufe 1):
+                        </strong>
+                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: '0.85em', color: '#334155' }}>
+                          <input
+                            type="checkbox"
+                            checked={whoIsNextStrictPrevNight}
+                            onChange={e => setWhoIsNextStrictPrevNight(e.target.checked)}
+                            style={{ marginTop: 2 }}
+                          />
+                          <span>
+                            <strong>Harter Ausschluss bei RTW-/NEF-Nachtschicht im vorherigen Wachdienst</strong><br />
+                            <span style={{ color: '#64748b' }}>
+                              Schließt Kollegen bei zu besetzender Nachtschicht komplett aus, wenn sie am vorangegangenen 24h-Wachdienst bereits RTW- oder NEF-Nachtschicht gefahren sind (auch wenn der Dienst &gt; 11h zurückliegt).
+                            </span>
+                          </span>
+                        </label>
+                      </div>
+
+                      <div>
+                        <strong style={{ fontSize: '0.9em', display: 'block', marginBottom: 6, color: '#1e293b' }}>
+                          Scoring-Gewichtung (Stufe 2 – Maximale Punkte pro Kriterium):
+                        </strong>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px', gap: 8, alignItems: 'center', fontSize: '0.85em', maxWidth: 460 }}>
+                          <span>1. Schichtsaldo / Auslastung:</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            value={whoIsNextWeightBalance}
+                            onChange={e => setWhoIsNextWeightBalance(Number(e.target.value))}
+                            style={{ width: 70, padding: '3px 6px', textAlign: 'right' }}
+                          />
+
+                          <span>2. Tag/Nacht-Balance zur Schichtart:</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            value={whoIsNextWeightTypeFit}
+                            onChange={e => setWhoIsNextWeightTypeFit(Number(e.target.value))}
+                            style={{ width: 70, padding: '3px 6px', textAlign: 'right' }}
+                          />
+
+                          <span>3. Vorschicht-Belastung (Erholung):</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            value={whoIsNextWeightPrevDuty}
+                            onChange={e => setWhoIsNextWeightPrevDuty(Number(e.target.value))}
+                            style={{ width: 70, padding: '3px 6px', textAlign: 'right' }}
+                          />
+
+                          <span>4. RD-Abstinenz (Tage seit letztem RTW/NEF-Einsatz):</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            value={whoIsNextWeightAbstinence}
+                            onChange={e => setWhoIsNextWeightAbstinence(Number(e.target.value))}
+                            style={{ width: 70, padding: '3px 6px', textAlign: 'right' }}
+                          />
+
+                          <span>5. Wochenend- &amp; Feiertagsausgleich:</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            value={whoIsNextWeightWeekend}
+                            onChange={e => setWhoIsNextWeightWeekend(Number(e.target.value))}
+                            style={{ width: 70, padding: '3px 6px', textAlign: 'right' }}
+                          />
+                        </div>
+
+                        <div style={{ marginTop: 10, fontSize: '0.85em', color: '#475569', fontWeight: 600 }}>
+                          Gesamt-Maximalpunktzahl:{' '}
+                          <span style={{ color: (whoIsNextWeightBalance + whoIsNextWeightTypeFit + whoIsNextWeightPrevDuty + whoIsNextWeightAbstinence + whoIsNextWeightWeekend) === 100 ? '#16a34a' : '#d97706' }}>
+                            {whoIsNextWeightBalance + whoIsNextWeightTypeFit + whoIsNextWeightPrevDuty + whoIsNextWeightAbstinence + whoIsNextWeightWeekend} Punkte
+                          </span>
+                          {(whoIsNextWeightBalance + whoIsNextWeightTypeFit + whoIsNextWeightPrevDuty + whoIsNextWeightAbstinence + whoIsNextWeightWeekend) !== 100 && (
+                            <span style={{ fontWeight: 'normal', color: '#d97706', marginLeft: 8 }}>(Empfohlen: 100 Punkte)</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
                 <input
                   type="checkbox"
@@ -1987,20 +2232,93 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
-                <input
-                  type="checkbox"
-                  id="featureOldRtwShifts"
-                  checked={featureOldRtwShifts}
-                  onChange={(e) => setFeatureOldRtwShifts(e.target.checked)}
-                  style={{ marginTop: 2 }}
-                />
-                <label htmlFor="featureOldRtwShifts" style={{ cursor: 'pointer', margin: 0 }}>
-                  <strong>Alte RTW-Schichten Tracking aktivieren</strong>
-                  <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
-                    Ermöglicht die Erfassung von Schichten aus einem Altsystem in den Personaleinstellungen und zeigt diese im Dienstplan an.
+              {/* Feature: Jahresübertrag */}
+              <div style={{ padding: '12px 16px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
+                  <input
+                    type="checkbox"
+                    id="featureYearCarryover"
+                    checked={featureYearCarryover}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setFeatureYearCarryover(checked);
+                      if (!checked) setFeatureOldRtwCalc(false);
+                    }}
+                    style={{ marginTop: 2 }}
+                  />
+                  <label htmlFor="featureYearCarryover" style={{ cursor: 'pointer', margin: 0 }}>
+                    <strong style={{ fontSize: '0.95em', color: '#0f172a' }}>Jahresübertrag aktivieren (Kein Nullen zum Jahresende)</strong>
+                    <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 3 }}>
+                      Fortlaufende Schichtübernahme: Schichtguthaben (Überschuss) bzw. noch zu fahrende Schichten (Rückstände) werden am Jahresende nicht auf 0 zurückgesetzt, sondern in das Folgejahr übernommen. Die Übernahme kann direkt bei den Vorplanungsdateien per 1-Klick ausgeführt werden.
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* Feature: Alte RTW-Schichten */}
+              <div style={{ padding: '12px 16px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
+                  <input
+                    type="checkbox"
+                    id="featureOldRtwShifts"
+                    checked={featureOldRtwShifts}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setFeatureOldRtwShifts(checked);
+                      if (!checked) setFeatureOldRtwCalc(false);
+                    }}
+                    style={{ marginTop: 2 }}
+                  />
+                  <label htmlFor="featureOldRtwShifts" style={{ cursor: 'pointer', margin: 0 }}>
+                    <strong style={{ fontSize: '0.95em', color: '#0f172a' }}>Alte RTW-Schichten Tracking aktivieren</strong>
+                    <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 3 }}>
+                      Einmalige Altsystem-Übernahme: Ermöglicht die Erfassung noch zu fahrender Schichten aus einem Altsystem in den Personaleinstellungen und zeigt diese im Dienstplan an.
+                    </div>
+                  </label>
+                </div>
+
+                {featureOldRtwShifts && (
+                  <div style={{ marginLeft: 36, display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start', padding: '10px 12px', background: featureYearCarryover ? '#ffffff' : '#f1f5f9', borderRadius: 6, border: '1px solid #cbd5e1', opacity: featureYearCarryover ? 1 : 0.75 }}>
+                    <input
+                      type="checkbox"
+                      id="featureOldRtwCalc"
+                      checked={featureOldRtwCalc && featureYearCarryover}
+                      disabled={!featureYearCarryover}
+                      onChange={(e) => setFeatureOldRtwCalc(e.target.checked)}
+                      style={{ marginTop: 2, cursor: featureYearCarryover ? 'pointer' : 'not-allowed' }}
+                    />
+                    <label htmlFor="featureOldRtwCalc" style={{ cursor: featureYearCarryover ? 'pointer' : 'not-allowed', margin: 0 }}>
+                      <strong style={{ fontSize: '0.9em', color: '#1e293b' }}>Alte RTW-Schichten in Berechnung einbeziehen</strong>
+                      <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 2 }}>
+                        Noch zu fahrende Schichten aus dem Altsystem (nach Tag- und Nachtschichten getrennt) werden bei Erfüllung des berechneten Jahressolls sukzessive auf das Soll addiert, bis alle Altschichten abgeleistet wurden.
+                      </div>
+                      {!featureYearCarryover && (
+                        <div style={{ fontSize: '0.8em', color: '#b45309', marginTop: 4, fontWeight: 500 }}>
+                          Hinweis: Diese Option kann nur aktiviert werden, wenn „Jahresübertrag aktivieren (Kein Nullen zum Jahresende)“ aktiv ist. Andernfalls werden die Altschichten nur ohne Berechnung angezeigt.
+                        </div>
+                      )}
+                      {featureYearCarryover && featureOldRtwCalc && (
+                        <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <label htmlFor="oldRtwDefaultYears" style={{ fontSize: '0.85em', color: '#1e293b', fontWeight: 600 }}>
+                            Standard-Aufteilung über:
+                          </label>
+                          <input
+                            id="oldRtwDefaultYears"
+                            type="number"
+                            min={1}
+                            max={10}
+                            value={oldRtwDefaultYears}
+                            onChange={(e) => setOldRtwDefaultYears(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
+                            style={{ width: 64, padding: '3px 6px', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: '0.9em' }}
+                          />
+                          <span style={{ fontSize: '0.85em', color: '#475569' }}>
+                            Jahr(e) (kann pro Mitarbeiter individuell angepasst werden)
+                          </span>
+                        </div>
+                      )}
+                    </label>
                   </div>
-                </label>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
@@ -3439,6 +3757,18 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
             onCancel={handleYearImportAzubiPeriodCancel}
           />
         )}
+
+        {/* 1-Klick Jahresübertrag Modal */}
+        <YearCarryoverModal
+          isOpen={showYearCarryoverModal}
+          onClose={() => {
+            setShowYearCarryoverModal(false);
+            setCarryoverTargetYear(null);
+          }}
+          prevYear={(carryoverTargetYear || year) - 1}
+          targetYear={carryoverTargetYear || year}
+          departmentName={selectedDepartment}
+        />
     </div>
   );
 };

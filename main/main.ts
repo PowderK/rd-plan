@@ -2607,8 +2607,8 @@ ipcMain.on('open-add-person-window', () => {
     openWindow('addPerson.html', 'addPersonWindow', 600, 480);
 });
 
-ipcMain.on('open-edit-person-window', (_ev, id: number) => {
-    openWindowWithQuery('editPerson.html', 'editPersonWindow', 620, 520, { id: String(id ?? '') });
+ipcMain.on('open-edit-person-window', (_ev, id: number, tab?: string) => {
+    openWindowWithQuery('editPerson.html', 'editPersonWindow', 740, 580, { id: String(id ?? ''), tab: String(tab || '') });
 });
 
 ipcMain.on('open-confirm-delete-window', (_ev, id: number, type: string = 'person') => {
@@ -2857,6 +2857,89 @@ ipcMain.handle('roster-comment-global-delete', async (_event, date: string) => {
 ipcMain.handle('roster-comment-global-get-month', async (_event, year: number, month: number) => {
     const adapter = await ensureDatabaseAdapter();
     return await adapter.getGlobalCommentsForMonth(year, month);
+});
+
+// Roster Day Restrictions (heute kein Tag / heute keine Nacht)
+ipcMain.handle('roster-restriction-set', async (_event, personId: number, date: string, noTag: boolean, noNacht: boolean) => {
+    const auth = getAuthService();
+    const currentUser = auth.getCurrentUser();
+    const canWriteRoster = auth.checkPermission('dienstplan', 'write') || auth.checkPermission('kommentar_individuell', 'write');
+    const isSelf = currentUser && (currentUser.userId === personId || String(currentUser.personnelNumber) === String(personId));
+    if (!canWriteRoster && !isSelf) {
+        throw new Error('PERMISSION_DENIED: Keine Berechtigung zum Ändern von Tageseinschränkungen');
+    }
+    const adapter = await ensureDatabaseAdapter();
+    await adapter.setDayRestriction(personId, date, !!noTag, !!noNacht);
+    BrowserWindow.getAllWindows().forEach(win => {
+        try {
+            win.webContents.send('roster-restrictions-updated', { personId, date, noTag, noNacht });
+        } catch { }
+    });
+    return true;
+});
+
+ipcMain.handle('roster-restriction-get-month', async (_event, year: number, month: number) => {
+    const adapter = await ensureDatabaseAdapter();
+    return await adapter.getDayRestrictionsForMonth(year, month);
+});
+
+ipcMain.handle('roster-restriction-get-date', async (_event, date: string) => {
+    const adapter = await ensureDatabaseAdapter();
+    return await adapter.getDayRestrictionsForDate(date);
+});
+
+// Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
+ipcMain.handle('year-carryover-get', async (_event, year: number) => {
+    const adapter = await ensureDatabaseAdapter();
+    return await adapter.getYearCarryovers(year);
+});
+
+ipcMain.handle('year-carryover-get-for-person', async (_event, personId: number) => {
+    const adapter = await ensureDatabaseAdapter();
+    return await adapter.getYearCarryoversForPerson(personId);
+});
+
+ipcMain.handle('year-carryover-delete', async (_event, personId: number, year: number) => {
+    const auth = getAuthService();
+    const canWrite = auth.checkPermission('personal', 'write') || auth.checkPermission('dienstplan', 'write');
+    if (!canWrite) {
+        throw new Error('PERMISSION_DENIED: Keine Berechtigung zum Löschen von Jahresüberträgen');
+    }
+    const adapter = await ensureDatabaseAdapter();
+    await adapter.deleteYearCarryover(personId, year);
+    BrowserWindow.getAllWindows().forEach(win => {
+        try {
+            win.webContents.send('year-carryovers-updated', { personId, year });
+        } catch { }
+    });
+    return true;
+});
+
+ipcMain.handle('year-carryover-set', async (_event, personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number, carryoverOldShifts?: number | null, carryoverOldTag?: number, carryoverOldNacht?: number) => {
+    const auth = getAuthService();
+    const canWrite = auth.checkPermission('personal', 'write') || auth.checkPermission('dienstplan', 'write');
+    if (!canWrite) {
+        throw new Error('PERMISSION_DENIED: Keine Berechtigung zum Ändern von Jahresüberträgen');
+    }
+    const adapter = await ensureDatabaseAdapter();
+    await adapter.setYearCarryover(
+        personId,
+        year,
+        Number(carryoverShifts) || 0,
+        Number(carryoverTag) || 0,
+        Number(carryoverNacht) || 0,
+        note || '',
+        Number(carryoverWeekend) || 0,
+        carryoverOldShifts === undefined || carryoverOldShifts === null ? undefined : Number(carryoverOldShifts),
+        carryoverOldTag === undefined ? undefined : Number(carryoverOldTag) || 0,
+        carryoverOldNacht === undefined ? undefined : Number(carryoverOldNacht) || 0
+    );
+    BrowserWindow.getAllWindows().forEach(win => {
+        try {
+            win.webContents.send('year-carryovers-updated', { personId, year });
+        } catch { }
+    });
+    return true;
 });
 
 app.on('window-all-closed', async () => {

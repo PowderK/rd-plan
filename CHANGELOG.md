@@ -1,3 +1,178 @@
+## Build 1588 - 2026-12-03
+
+- automated build
+
+## Build 1587 - 2026-12-03
+
+- automated build
+
+## Build 1586 - 2026-12-03
+
+- automated build
+
+## Build 1585 - 2026-11-30
+
+- automated build
+
+## Build 1584 - 2026-11-30
+
+- automated build
+
+## Build 1583 - 2026-11-30
+
+- automated build
+
+## Build 1582 - 2026-11-30
+
+- automated build
+
+## Build 1581 - 2026-11-30
+
+- automated build
+
+## Build 1580 - 2026-11-30
+
+- automated build
+
+## Build 1579 - 2026-11-30
+
+- automated build
+
+## Build 1578 - 2026-11-30
+
+- automated build
+
+## Build 1577 - 2026-11-29
+
+- automated build
+
+## Build 1576 - 2026-11-29
+
+- automated build
+
+## Build 1575 - 2026-11-29
+
+- automated build
+
+## Build 1574 - 2026-11-29
+
+- automated build
+
+## Build 1573 - 2026-11-29
+
+- automated build
+
+## Build 1572 - 2026-11-29
+
+- automated build
+
+## Build 1571 - 2026-11-29
+
+- automated build
+
+## Build 1570 - 2026-11-29
+
+- automated build
+
+## Build 1569 - 2026-11-29
+
+- automated build
+
+## Build 1568 - 2026-11-29
+
+- automated build
+
+## Build 1567 - 2026-11-29
+
+- automated build
+
+## Build 1566 - 2026-11-29
+
+- automated build
+
+## Build 1565 - 2026-11-29
+
+- automated build
+
+## Build 1564 - 2026-11-28
+
+- automated build
+
+## Build 1563 - 2026-11-28
+
+- automated build
+
+## Build 1562 - 2026-11-28
+
+- automated build
+
+## Version 1.6.5 - 2026-11-28
+
+- **Jahresübertrag von Schichtguthaben und -rückständen (Kein Nullen zum Jahresende)**:
+  - Neues Feature pro Abteilung konfigurierbar: Schichtsalden (Guthaben sowie noch zu fahrende Schichten / Defizit) werden am Jahresende nicht mehr genullt, sondern ins Folgejahr übertragen.
+  - **1-Klick-Jahresübernahme aus dem Vorjahr**: Sowohl im Menü *Features* als auch direkt in der Menüleiste der Monats-Einteilung (`🔄 Übertrag aus Vorjahr`) können die Vorjahres-Salden aller Kollegen mit einem Klick berechnet und nach einer übersichtlichen Vorschau verbindlich ins neue Jahr übernommen werden.
+  - Das persönliche Soll-Ist-Konto, die Rest-Spalte im Kontrollkasten sowie die Kandidatenbewertung bei der Nachrückersuche („Wer ist dran?“) berücksichtigen den Übertrag nahtlos.
+  - Manuelle Korrektur- und Ansichtsmöglichkeit des Jahresübertrags direkt in den Mitarbeiterstammdaten (`Mitarbeiter bearbeiten`).
+- **Erweiterung Alte RTW-Schichten (Dynamische Anrechnung & Tag/Nacht-Trennung)**:
+  - Bei aktivem Jahresübertrag können alte RTW-Schichten aus Altsystemen getrennt nach ☀️ Tag- und 🌙 Nachtschichten erfasst werden.
+  - Dynamische Soll-Anrechnung: Sobald ein Mitarbeiter sein regulär berechnetes Jahres-Soll erreicht hat, wird jede weitere gefahrene Schicht chronologisch auf das Jahres-Soll addiert, bis alle offenen Altschichten (nach Tag bzw. Nacht) getilgt sind.
+  - Detaillierte Transparenz im Kontrollkasten: Anzeige und Tooltip der verbleibenden alten Schichten aufgeschlüsselt nach Tag und Nacht sowie Ausweisung des effektiven Jahres-Solls (`Basis-Soll + Tilgung`).
+
+## Build 1561 - 2026-11-19
+
+- automated build
+
+## Build 1560 - 2026-11-19
+
+- automated build
+
+## Build 1559 - 2026-11-08
+
+- automated build
+
+## Version 1.6.4 - 2026-11-08
+
+- **Intelligente Nachrücker-Suche bei RTW- und NEF-Ausfall („Wer ist dran?“-Funktion)**:
+  - **Zentraler Workflow**: Aufruf über den Button `🔍 Wer ist dran?` in der Menüleiste der Monats-Einteilung mit Schnellauswahl für Datum, Fahrzeug (RTW & NEF) und Schicht/Position.
+  - **Gleichbehandlung aller Rettungsfahrzeuge**: RTW und NEF werden bei Einsatzzahlen, Ruhezeiten, Tag/Nacht- und Wochenend-Statistiken gemeinsam als Rettungsfahrzeuge gewertet (ITW bleibt separat).
+  - **Persönliches Soll-Ist-Konto als oberste Priorität (Dimension 1)**: Direkte Berücksichtigung des echten Schichtdefizits bzw. Nachholbedarfs (inkl. Teilzeit, Elternzeit etc.).
+  - **Ausgewogenes 5-Dimensionen-Scoring (Stufe 2)**: Nachvollziehbare Boni und Abzüge nach Schichtsaldo, Tag/Nacht-Balance, Erholungsabstand/Vorschicht, Abstinenz und Wochenend-Ausgleich.
+  - **Filterregeln (Stufe 1)**: Harter Ausschluss bei Ruhezeitkonflikten (z. B. RTW-/NEF-Nachtschicht im vorherigen Wachdienst), fehlender Qualifikation oder Doppelbelegung.
+  - **Konfiguration unter Features**: Aktivierung, Filteroptionen und Punkteskalen sind abteilungsbezogen im Menüpunkt *Features* anpassbar.
+  - **1-Klick-Zuweisung**: Direkte Zuweisung des am besten geeigneten Kandidaten ohne Umwege.
+
+- **ITW-Einteilungs- und Vorplanungs-Optimierungen**:
+  - Erweiterte Automatik und Konfliktdialoge bei der Schichtübernahme.
+  - Farblich hervorgehobene eigene Abteilung und Abteilungsfarben bei Tausch- und Rotationsphasen.
+
+## Build 1558 - 2026-11-08
+
+- automated build
+
+## Build 1557 - 2026-11-08
+
+- automated build
+
+## Build 1556 - 2026-11-08
+
+- automated build
+
+## Build 1555 - 2026-11-08
+
+- automated build
+
+## Build 1554 - 2026-11-08
+
+- automated build
+
+## Build 1553 - 2026-11-08
+
+- automated build
+
+## Build 1552 - 2026-11-08
+
+- automated build
+
 ## Build 1551 - 2026-10-29
 
 - automated build

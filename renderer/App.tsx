@@ -23,7 +23,13 @@ const AppContent: React.FC = () => {
     const { isAuthenticated, login, isDevMode, currentUser, hasPermission } = useAuth();
     const [currentMonth] = useState<number>(new Date().getMonth());
     const [rescueStation, setRescueStation] = useState<string>('');
-    const [departmentName, setDepartmentName] = useState<string>('Rettungsdienst');
+    const [departmentName, setDepartmentName] = useState<string>(() => {
+        try {
+            return localStorage.getItem('admin_selected_department') || '1. Abteilung';
+        } catch {
+            return '1. Abteilung';
+        }
+    });
     const [year, setYear] = useState<number>(new Date().getFullYear());    const [activeView, setActiveView] = useState<'einteilung'|'dienstplan'|'werte'|'personal'|'fahrzeuge'|'einstellungen'|'itw'>('einteilung');
     const [settingsCategory, setSettingsCategory] = useState<'general'|'roster'|'features'|'itw'|'qualifications'|'roles'|'audit'>('general');
     const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
@@ -37,16 +43,19 @@ const AppContent: React.FC = () => {
         try {
             if (currentUser?.assignedDepartment && currentUser.assignedDepartment !== 'all') {
                 setDepartmentName(currentUser.assignedDepartment);
+                try { localStorage.setItem('admin_selected_department', currentUser.assignedDepartment); } catch {}
             } else {
                 // Admin mode or "all" access
                 const adminDept = await (window as any).api.getSetting('admin_selected_department');
                 if (adminDept) {
                     setDepartmentName(String(adminDept));
+                    try { localStorage.setItem('admin_selected_department', String(adminDept)); } catch {}
                 } else {
                     const currentDepts = await (window as any).api.getUniqueDepartments?.();
                     if (Array.isArray(currentDepts) && currentDepts.length > 0) {
                         setDepartmentName(currentDepts[0]);
                         await (window as any).api.setSetting('admin_selected_department', currentDepts[0]);
+                        try { localStorage.setItem('admin_selected_department', currentDepts[0]); } catch {}
                     } else {
                         setDepartmentName('1. Abteilung');
                     }
@@ -92,6 +101,7 @@ const AppContent: React.FC = () => {
             const handleDepartmentChange = (e: any) => {
                 if (e.detail?.department) {
                     setDepartmentName(e.detail.department);
+                    try { localStorage.setItem('admin_selected_department', e.detail.department); } catch {}
                 }
             };
             window.addEventListener('rdplan-department-changed', handleDepartmentChange);

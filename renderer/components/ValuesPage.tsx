@@ -13,7 +13,11 @@ import {
   buildVehicleActivationMap,
   calculateTargetsWithDetails,
   computeAssignedShiftsPerPerson,
+  calcMonthlyOldRtwShiftProgress,
+  MonthlyOldRtwShiftProgress,
+  resolveOldRtwShareForYear,
 } from '../utils/calculation';
+import { calculateYearEndCarryovers } from '../utils/carryoverCalculator';
 
 const monthNames = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -162,8 +166,13 @@ function usePersonnel(year: number, departmentName?: string) {
           taucherMonthly,
           rettungsdienst: rettungsdienstMonthly.some(Boolean),
           rettungsdienstMonthly,
-          deptActiveMonthly
-        };
+          deptActiveMonthly,
+          old_rtw_shifts: Number(p.old_rtw_shifts) || 0,
+          old_rtw_shifts_tag: Number(p.old_rtw_shifts_tag) || 0,
+          old_rtw_shifts_nacht: Number(p.old_rtw_shifts_nacht) || 0,
+          old_rtw_years: p.old_rtw_years ?? null,
+          old_rtw_start_year: p.old_rtw_start_year ?? null
+        } as any;
       });
 
       setList(mapped);
@@ -470,6 +479,87 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
   const [shiftTransfers, setShiftTransfers] = useState<any[]>([]);
   const hlfbPercentage = useHlfbPercentage();
   const autoUe50Enabled = useAutoUe50Feature(departmentName);
+  const [featureOldRtwShifts, setFeatureOldRtwShifts] = useState(false);
+  const [featureOldRtwCalc, setFeatureOldRtwCalc] = useState(false);
+  const [oldRtwDefaultYears, setOldRtwDefaultYears] = useState(1);
+  const [featureYearCarryover, setFeatureYearCarryover] = useState(false);
+  const [yearCarryovers, setYearCarryovers] = useState<Record<number, { shifts: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }>>({});
+  const [availableYears, setAvailableYears] = useState<number[]>([]);
+  const [prevYearOldRemainingMap, setPrevYearOldRemainingMap] = useState<Record<number, { oldShifts: number; oldTag: number; oldNacht: number }>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadOldRtwContext = async () => {
+      const api = (window as any).api;
+      if (!api) return;
+      const dept = departmentName || '1. Abteilung';
+      let isCarry = false;
+      let isOldShifts = false;
+      let isOldCalc = false;
+      try {
+        const fc = await api.getSetting?.(`feature_year_carryover_${dept}`);
+        isCarry = fc === 'true' || fc === true;
+        const fo = await api.getSetting?.(`feature_old_rtw_shifts_${dept}`);
+        isOldShifts = fo === 'true' || fo === true;
+        const foc = await api.getSetting?.(`feature_old_rtw_calc_${dept}`);
+        isOldCalc = foc === 'true' || foc === true;
+        const doy = await api.getSetting?.(`old_rtw_default_years_${dept}`);
+        if (!cancelled) {
+          setFeatureYearCarryover(isCarry);
+          setFeatureOldRtwShifts(isOldShifts);
+          setFeatureOldRtwCalc(isOldCalc);
+          setOldRtwDefaultYears(Math.max(1, Number(doy) || 1));
+        }
+      } catch { }
+      let cMap: Record<number, { shifts: number; oldShifts?: number | null; oldTag?: number; oldNacht?: number }> = {};
+      try {
+        const carryList = await api.getYearCarryovers?.(year);
+        if (Array.isArray(carryList)) {
+          carryList.forEach((c: any) => {
+            cMap[Number(c.person_id)] = {
+              shifts: Number(c.carryover_shifts) || 0,
+              oldShifts: c.carryover_old_shifts !== null && c.carryover_old_shifts !== undefined ? Number(c.carryover_old_shifts) : null,
+              oldTag: Number(c.carryover_old_tag) || 0,
+              oldNacht: Number(c.carryover_old_nacht) || 0,
+            };
+          });
+        }
+        if (!cancelled) setYearCarryovers(cMap);
+      } catch { }
+      let mergedYears = [year];
+      try {
+        const plannings = await api.getAllYearPlannings?.();
+        const yrs = Array.isArray(plannings) ? plannings.map((p: any) => Number(p.year)).filter((y: number) => Number.isFinite(y)) : [];
+        mergedYears = Array.from(new Set([year, ...yrs])).sort((a, b) => b - a);
+        if (!cancelled) setAvailableYears(mergedYears);
+      } catch { }
+      const minYear = mergedYears.length > 0 ? Math.min(...mergedYears) : year;
+      const hasExplicitOldOverrides = Object.values(cMap).some((c) => c.oldShifts !== null && c.oldShifts !== undefined);
+      if (year > minYear && isOldShifts && isOldCalc && isCarry && !hasExplicitOldOverrides) {
+        try {
+          const list = await calculateYearEndCarryovers(year - 1, dept, year);
+          if (!cancelled && Array.isArray(list)) {
+            const pMap: Record<number, { oldShifts: number; oldTag: number; oldNacht: number }> = {};
+            list.forEach((c) => {
+              pMap[c.personId] = { oldShifts: c.remainingOldTotal, oldTag: c.remainingOldTag, oldNacht: c.remainingOldNacht };
+            });
+            setPrevYearOldRemainingMap(pMap);
+          }
+        } catch { }
+      } else if (!cancelled) {
+        setPrevYearOldRemainingMap({});
+      }
+    };
+    loadOldRtwContext();
+    const api = (window as any).api;
+    api?.onSettingsUpdated?.(loadOldRtwContext);
+    api?.onYearCarryoversUpdated?.(loadOldRtwContext);
+    return () => {
+      cancelled = true;
+      api?.offSettingsUpdated?.(loadOldRtwContext);
+      api?.offYearCarryoversUpdated?.(loadOldRtwContext);
+    };
+  }, [year, departmentName]);
 
   useEffect(() => {
     setDepartment(departmentNameToId(departmentName));
@@ -526,6 +616,66 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
   const perPersonAssignedMap = useMemo(() => {
     return computeAssignedShiftsPerPerson(year, roster, personnel, department, deptPatternSeqs, nef);
   }, [year, roster, personnel, department, deptPatternSeqs, nef]);
+
+  const oldProgressByPersonId = useMemo(() => {
+    const map: Record<number, MonthlyOldRtwShiftProgress> = {};
+    if (!featureOldRtwShifts || !featureOldRtwCalc || !featureYearCarryover) return map;
+
+    const minYear = availableYears.length > 0 ? Math.min(...availableYears) : year;
+    const isSubsequentYear = year > minYear;
+    const now = new Date();
+    const upToMonth = year < now.getFullYear() ? 11 : (year > now.getFullYear() ? -1 : now.getMonth());
+
+    // Sammle chronologische Schichten pro Person
+    const shiftsByPerson: Record<number, Array<{ date: string; isTag: boolean; isNacht: boolean }>> = {};
+    for (const row of (roster || [])) {
+      if (String(row.personType) !== 'person') continue;
+      const pid = Number(row.personId);
+      const t = String(row.type || '');
+      const iso = String(row.date || '');
+      if (!iso) continue;
+      if (/^rtw\d+_(tag|nacht)_(1|2)$/.test(t)) {
+        (shiftsByPerson[pid] ||= []).push({ date: iso, isTag: t.includes('_tag_'), isNacht: t.includes('_nacht_') });
+      } else if (t.startsWith('itw_row_')) {
+        (shiftsByPerson[pid] ||= []).push({ date: iso, isTag: true, isNacht: false });
+      } else if (/^nef(\d+)?_assist$/.test(t)) {
+        const nefMatch = t.match(/^nef(\d+)?_assist$/);
+        const nefIndex = nefMatch && nefMatch[1] ? Math.max(0, Number(nefMatch[1]) - 1) : 0;
+        const nefObj = nef[nefIndex] as any;
+        const mode = nefObj?.occupancyMode || nefObj?.occupancy_mode || '24h';
+        if (mode === 'tag') {
+          (shiftsByPerson[pid] ||= []).push({ date: iso, isTag: true, isNacht: false });
+        } else {
+          (shiftsByPerson[pid] ||= []).push({ date: iso, isTag: true, isNacht: false });
+          (shiftsByPerson[pid] ||= []).push({ date: iso, isTag: false, isNacht: true });
+        }
+      }
+    }
+
+    for (const p of (personnel || [])) {
+      const pid = Number(p.id);
+      const cObj = yearCarryovers[pid];
+      const hasOverride = cObj && cObj.oldShifts !== null && cObj.oldShifts !== undefined;
+      const fallbackPrev = prevYearOldRemainingMap[pid];
+      const firstYearShare = resolveOldRtwShareForYear(p as any, year, minYear, oldRtwDefaultYears);
+      const effectiveOldPerson = hasOverride
+        ? { ...(p as any), old_rtw_shifts: cObj.oldShifts, old_rtw_shifts_tag: cObj.oldTag || 0, old_rtw_shifts_nacht: cObj.oldNacht || 0 }
+        : (isSubsequentYear
+          ? (fallbackPrev
+            ? { ...(p as any), old_rtw_shifts: fallbackPrev.oldShifts, old_rtw_shifts_tag: fallbackPrev.oldTag, old_rtw_shifts_nacht: fallbackPrev.oldNacht }
+            : { ...(p as any), old_rtw_shifts: 0, old_rtw_shifts_tag: 0, old_rtw_shifts_nacht: 0 })
+          : { ...(p as any), old_rtw_shifts: firstYearShare.total, old_rtw_shifts_tag: firstYearShare.tag, old_rtw_shifts_nacht: firstYearShare.nacht });
+
+      const monthlySoll = calculationResult.targetsById[pid] || Array(12).fill(0);
+      const monthlyIst = perPersonAssignedMap[pid] || Array(12).fill(0);
+      const chrono = (shiftsByPerson[pid] || []).sort((a, b) => a.date.localeCompare(b.date));
+      const prog = calcMonthlyOldRtwShiftProgress(effectiveOldPerson, monthlySoll, monthlyIst, chrono, cObj?.shifts || 0, upToMonth);
+      if (prog.initialTotal > 0 || prog.completedTotal > 0) {
+        map[pid] = prog;
+      }
+    }
+    return map;
+  }, [year, roster, personnel, nef, perPersonAssignedMap, calculationResult, featureOldRtwShifts, featureOldRtwCalc, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap]);
 
   const rowAzubis = calculationResult.azubiShifts;
   const rowUe50 = calculationResult.ue50Shifts;
@@ -1147,7 +1297,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                   boxShadow: '0 2px 4px rgba(0,0,0,0.05)'
                 }}
               >
-                PERSÖNLICHE WERTE — STAMMPERSONAL & EINSATZKRÄFTE (Soll | Ist)
+                PERSÖNLICHE WERTE — STAMMPERSONAL & EINSATZKRÄFTE ({Object.keys(oldProgressByPersonId).length > 0 ? 'Soll | Ist | Alt' : 'Soll | Ist'})
               </td>
             </tr>
 
@@ -1193,10 +1343,16 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                       return ty === year && tm === (i + 1);
                     });
                     const cellStyle = getSollIstStyle(targVal, istVal, hasTransfer);
+                    const oldProg = !isDeleted ? oldProgressByPersonId[row.id] : undefined;
+                    const oldInMonth = oldProg ? (oldProg.completedByMonth[i] || 0) : 0;
 
                     return (
-                      <td key={i} style={styles.td} title={`${monthNames[i]}: ${fmt(targVal)} Soll | ${fmt(istVal)} Ist (${cellStyle.tooltipExtra})`}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <td
+                        key={i}
+                        style={styles.td}
+                        title={`${monthNames[i]}: ${fmt(targVal)} Soll | ${fmt(istVal)} Ist (${cellStyle.tooltipExtra})${oldProg && oldProg.initialTotal > 0 ? ` | ${oldInMonth} Altschicht(en) abgeleistet` : ''}`}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                           <span style={{ color: cellStyle.targetColor, fontWeight: cellStyle.targetWeight }}>
                             {targVal ? fmt(targVal) : <span style={{ color: '#94a3b8' }}>0</span>}
                           </span>
@@ -1204,15 +1360,36 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                           <span style={{ color: cellStyle.istColor, fontWeight: cellStyle.istWeight }}>
                             {istVal ? fmt(istVal) : <span style={{ color: targVal === 0 ? '#94a3b8' : '#ef4444', fontWeight: targVal === 0 ? 'normal' : 600 }}>0</span>}
                           </span>
+                          {oldProg && oldProg.initialTotal > 0 && (
+                            <>
+                              <span style={{ color: '#cbd5e1', fontSize: '10px' }}>|</span>
+                              <span
+                                style={{
+                                  color: oldInMonth > 0 ? '#0369a1' : '#94a3b8',
+                                  fontWeight: oldInMonth > 0 ? 700 : 400,
+                                  background: oldInMonth > 0 ? '#e0f2fe' : undefined,
+                                  borderRadius: 3,
+                                  padding: oldInMonth > 0 ? '0 3px' : undefined,
+                                  fontSize: '0.92em'
+                                }}
+                              >
+                                {oldInMonth}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </td>
                     );
                   })}
                   {(() => {
                     const sumStyle = getSollIstStyle(sumTargets, sumAssigned, false);
+                    const oldProg = !isDeleted ? oldProgressByPersonId[row.id] : undefined;
                     return (
-                      <td style={styles.td} title={`Jahressumme ${displayName}: ${fmt(sumTargets)} Soll | ${fmt(sumAssigned)} Ist (${sumStyle.tooltipExtra})`}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <td
+                        style={styles.td}
+                        title={`Jahressumme ${displayName}: ${fmt(sumTargets)} Soll | ${fmt(sumAssigned)} Ist (${sumStyle.tooltipExtra})${oldProg ? ` | Altschichten: ${oldProg.completedTotal}/${oldProg.initialTotal} abgeleistet (Rest: ${oldProg.remainingTotal})` : ''}`}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                           <span style={{ color: sumTargets > 0 ? 'var(--accent)' : '#94a3b8', fontWeight: 600 }}>
                             {fmt(sumTargets)}
                           </span>
@@ -1220,6 +1397,24 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
                           <span style={{ color: sumStyle.istColor, fontWeight: 700 }}>
                             {fmt(sumAssigned)}
                           </span>
+                          {oldProg && oldProg.initialTotal > 0 && (
+                            <>
+                              <span style={{ color: '#cbd5e1', fontSize: '10px' }}>|</span>
+                              <span
+                                style={{
+                                  color: oldProg.remainingTotal === 0 ? '#15803d' : '#b45309',
+                                  fontWeight: 700,
+                                  background: oldProg.remainingTotal === 0 ? '#dcfce7' : '#fef3c7',
+                                  borderRadius: 3,
+                                  padding: '0 4px',
+                                  fontSize: '0.9em',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                {oldProg.completedTotal}/{oldProg.initialTotal}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </td>
                     );

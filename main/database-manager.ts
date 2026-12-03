@@ -206,6 +206,17 @@ export interface DatabaseAdapter {
   deleteGlobalComment(date: string): Promise<void>;
   getGlobalCommentsForMonth(year: number, month: number): Promise<any[]>;
 
+  // Roster Day Restrictions (heute kein Tag / heute keine Nacht)
+  setDayRestriction(personId: number, date: string, noTag: boolean, noNacht: boolean): Promise<void>;
+  getDayRestrictionsForMonth(year: number, month: number): Promise<any[]>;
+  getDayRestrictionsForDate(date: string): Promise<any[]>;
+
+  // Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
+  getYearCarryovers(year: number): Promise<any[]>;
+  getYearCarryoversForPerson(personId: number): Promise<any[]>;
+  setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number, carryoverOldShifts?: number | null, carryoverOldTag?: number, carryoverOldNacht?: number): Promise<void>;
+  deleteYearCarryover(personId: number, year: number): Promise<void>;
+
   // Guests
   getGuestsForDate(date: string): Promise<any[]>;
   getAllGuests(): Promise<any[]>;
@@ -1185,6 +1196,43 @@ class SQLiteAdapter implements DatabaseAdapter {
     return getGlobalCommentsForMonth(this.db, year, month);
   }
 
+  // Roster Day Restrictions (heute kein Tag / heute keine Nacht)
+  async setDayRestriction(personId: number, date: string, noTag: boolean, noNacht: boolean) {
+    const { setDayRestriction } = await import('./database');
+    return setDayRestriction(this.db, personId, date, noTag, noNacht);
+  }
+
+  async getDayRestrictionsForMonth(year: number, month: number) {
+    const { getDayRestrictionsForMonth } = await import('./database');
+    return getDayRestrictionsForMonth(this.db, year, month);
+  }
+
+  async getDayRestrictionsForDate(date: string) {
+    const { getDayRestrictionsForDate } = await import('./database');
+    return getDayRestrictionsForDate(this.db, date);
+  }
+
+  // Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten)
+  async getYearCarryovers(year: number) {
+    const { getYearCarryovers } = await import('./database');
+    return getYearCarryovers(this.db, year);
+  }
+
+  async getYearCarryoversForPerson(personId: number) {
+    const { getYearCarryoversForPerson } = await import('./database');
+    return getYearCarryoversForPerson(this.db, personId);
+  }
+
+  async setYearCarryover(personId: number, year: number, carryoverShifts: number, carryoverTag?: number, carryoverNacht?: number, note?: string, carryoverWeekend?: number, carryoverOldShifts?: number | null, carryoverOldTag?: number, carryoverOldNacht?: number) {
+    const { setYearCarryover } = await import('./database');
+    return setYearCarryover(this.db, personId, year, carryoverShifts, carryoverTag, carryoverNacht, note, carryoverWeekend, carryoverOldShifts, carryoverOldTag, carryoverOldNacht);
+  }
+
+  async deleteYearCarryover(personId: number, year: number) {
+    const { deleteYearCarryover } = await import('./database');
+    return deleteYearCarryover(this.db, personId, year);
+  }
+
   // Guests
   async getGuestsForDate(date: string) {
     const { getGuestsForDate } = await import('./database');
@@ -1730,6 +1778,40 @@ export class DatabaseManager {
       console.log('[DatabaseManager] Adding old_rtw_shifts to personnel');
       await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts INTEGER DEFAULT 0");
       await db.exec("UPDATE personnel SET old_rtw_shifts = 0 WHERE old_rtw_shifts IS NULL");
+    }
+
+    // Migration: add 'old_rtw_shifts_tag' & 'old_rtw_shifts_nacht' if missing
+    if (!personnelCols.some((c: any) => c.name === 'old_rtw_shifts_tag')) {
+      console.log('[DatabaseManager] Adding old_rtw_shifts_tag to personnel');
+      await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts_tag INTEGER DEFAULT 0");
+      await db.exec("UPDATE personnel SET old_rtw_shifts_tag = 0 WHERE old_rtw_shifts_tag IS NULL");
+    }
+    if (!personnelCols.some((c: any) => c.name === 'old_rtw_shifts_nacht')) {
+      console.log('[DatabaseManager] Adding old_rtw_shifts_nacht to personnel');
+      await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts_nacht INTEGER DEFAULT 0");
+      await db.exec("UPDATE personnel SET old_rtw_shifts_nacht = 0 WHERE old_rtw_shifts_nacht IS NULL");
+    }
+    if (!personnelCols.some((c: any) => c.name === 'old_rtw_years')) {
+      await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_years INTEGER DEFAULT NULL");
+    }
+    if (!personnelCols.some((c: any) => c.name === 'old_rtw_start_year')) {
+      await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_start_year INTEGER DEFAULT NULL");
+    }
+
+    // Migration: add 'carryover_weekend' and old-shift carryover columns to year_carryovers if missing
+    const yearCarryoverCols = await db.all("PRAGMA table_info('year_carryovers')");
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_weekend')) {
+      console.log('[DatabaseManager] Adding carryover_weekend to year_carryovers');
+      await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_weekend INTEGER DEFAULT 0");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_shifts')) {
+      await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_shifts INTEGER DEFAULT NULL");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_tag')) {
+      await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_tag INTEGER DEFAULT 0");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_nacht')) {
+      await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_nacht INTEGER DEFAULT 0");
     }
 
     // Migration: add 'birthDate' to personnel if missing
@@ -2602,6 +2684,40 @@ export class DatabaseManager {
         );
         CREATE INDEX IF NOT EXISTS idx_roster_comments_global_date ON roster_comments_global(date);
 
+        CREATE TABLE IF NOT EXISTS roster_day_restrictions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            person_id INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            no_tag INTEGER NOT NULL DEFAULT 0,
+            no_nacht INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT,
+            FOREIGN KEY(person_id) REFERENCES personnel(id) ON DELETE CASCADE,
+            UNIQUE(person_id, date)
+        );
+        CREATE INDEX IF NOT EXISTS idx_roster_day_restrictions_date ON roster_day_restrictions(date);
+        CREATE INDEX IF NOT EXISTS idx_roster_day_restrictions_person ON roster_day_restrictions(person_id);
+
+        CREATE TABLE IF NOT EXISTS year_carryovers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            person_id INTEGER NOT NULL,
+            year INTEGER NOT NULL,
+            carryover_shifts INTEGER DEFAULT 0,
+            carryover_tag INTEGER DEFAULT 0,
+            carryover_nacht INTEGER DEFAULT 0,
+            carryover_weekend INTEGER DEFAULT 0,
+            carryover_old_shifts INTEGER DEFAULT NULL,
+            carryover_old_tag INTEGER DEFAULT 0,
+            carryover_old_nacht INTEGER DEFAULT 0,
+            note TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT,
+            FOREIGN KEY(person_id) REFERENCES personnel(id) ON DELETE CASCADE,
+            UNIQUE(person_id, year)
+        );
+        CREATE INDEX IF NOT EXISTS idx_year_carryovers_year ON year_carryovers(year);
+        CREATE INDEX IF NOT EXISTS idx_year_carryovers_person ON year_carryovers(person_id);
+
         CREATE TABLE IF NOT EXISTS audit_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp TEXT NOT NULL,
@@ -2968,6 +3084,10 @@ export class DatabaseManager {
               personnelNumber: r.personnelNumber || null,
               roleId: r.roleId || null,
               oldRtwShifts: r.old_rtw_shifts || 0,
+              oldRtwShiftsTag: r.old_rtw_shifts_tag || 0,
+              oldRtwShiftsNacht: r.old_rtw_shifts_nacht || 0,
+              oldRtwYears: r.old_rtw_years ?? null,
+              oldRtwStartYear: r.old_rtw_start_year ?? null,
               department: personDept
             };
 

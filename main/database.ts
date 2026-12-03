@@ -252,6 +252,22 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
             await db.exec("UPDATE personnel SET old_rtw_shifts = 0 WHERE old_rtw_shifts IS NULL");
         }
 
+        // Migration: add 'old_rtw_shifts_tag' & 'old_rtw_shifts_nacht' if missing
+        if (!colsAfter.some((c: any) => c.name === 'old_rtw_shifts_tag')) {
+            await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts_tag INTEGER DEFAULT 0");
+            await db.exec("UPDATE personnel SET old_rtw_shifts_tag = 0 WHERE old_rtw_shifts_tag IS NULL");
+        }
+        if (!colsAfter.some((c: any) => c.name === 'old_rtw_shifts_nacht')) {
+            await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_shifts_nacht INTEGER DEFAULT 0");
+            await db.exec("UPDATE personnel SET old_rtw_shifts_nacht = 0 WHERE old_rtw_shifts_nacht IS NULL");
+        }
+        if (!colsAfter.some((c: any) => c.name === 'old_rtw_years')) {
+            await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_years INTEGER DEFAULT NULL");
+        }
+        if (!colsAfter.some((c: any) => c.name === 'old_rtw_start_year')) {
+            await db.exec("ALTER TABLE personnel ADD COLUMN old_rtw_start_year INTEGER DEFAULT NULL");
+        }
+
         // Migration: add 'birthDate' if missing
         if (!colsAfter.some((c: any) => c.name === 'birthDate')) {
             await db.exec("ALTER TABLE personnel ADD COLUMN birthDate TEXT DEFAULT NULL");
@@ -982,6 +998,57 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
     `);
     await db.exec(`CREATE INDEX IF NOT EXISTS idx_roster_comments_global_date ON roster_comments_global(date)`);
 
+    // --- Persönliche Tages-Einschränkungen (heute kein Tag / heute keine Nacht) ---
+    await db.exec(`
+        CREATE TABLE IF NOT EXISTS roster_day_restrictions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            person_id INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            no_tag INTEGER NOT NULL DEFAULT 0,
+            no_nacht INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT,
+            FOREIGN KEY(person_id) REFERENCES personnel(id) ON DELETE CASCADE,
+            UNIQUE(person_id, date)
+        )
+    `);
+    await db.exec(`CREATE INDEX IF NOT EXISTS idx_roster_day_restrictions_date ON roster_day_restrictions(date)`);
+    await db.exec(`CREATE INDEX IF NOT EXISTS idx_roster_day_restrictions_person ON roster_day_restrictions(person_id)`);
+
+    // --- Jahresüberträge (Übertrag ins Folgejahr: Schichtguthaben / noch zu fahrende Schichten) ---
+    await db.exec(`
+        CREATE TABLE IF NOT EXISTS year_carryovers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            person_id INTEGER NOT NULL,
+            year INTEGER NOT NULL,
+            carryover_shifts INTEGER DEFAULT 0,
+            carryover_tag INTEGER DEFAULT 0,
+            carryover_nacht INTEGER DEFAULT 0,
+            carryover_weekend INTEGER DEFAULT 0,
+            note TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT,
+            FOREIGN KEY(person_id) REFERENCES personnel(id) ON DELETE CASCADE,
+            UNIQUE(person_id, year)
+        )
+    `);
+    await db.exec(`CREATE INDEX IF NOT EXISTS idx_year_carryovers_year ON year_carryovers(year)`);
+    await db.exec(`CREATE INDEX IF NOT EXISTS idx_year_carryovers_person ON year_carryovers(person_id)`);
+
+    const yearCarryoverCols = await db.all("PRAGMA table_info('year_carryovers')");
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_weekend')) {
+        await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_weekend INTEGER DEFAULT 0");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_shifts')) {
+        await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_shifts INTEGER DEFAULT NULL");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_tag')) {
+        await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_tag INTEGER DEFAULT 0");
+    }
+    if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_nacht')) {
+        await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_nacht INTEGER DEFAULT 0");
+    }
+
     await db.exec(`
         CREATE TABLE IF NOT EXISTS guests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1157,21 +1224,33 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
 
 export const addPersonnel = async (db: AsyncDB, person: any) => {
     // Contact fields removed
-    const { name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, oldRtwShifts, department, birthDate } = person;
+    const { name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, oldRtwShifts, oldRtwShiftsTag, oldRtwShiftsNacht, oldRtwYears, oldRtwStartYear, department, birthDate } = person;
+    const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
+    const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
+    const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
+    const rawYearsOld = oldRtwYears ?? person.old_rtw_years;
+    const yearsOld = rawYearsOld != null ? Math.max(1, Number(rawYearsOld) || 1) : null;
+    const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
 
     return await db.run(
-        'INSERT INTO personnel (name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, old_rtw_shifts, department, birthDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [name, vorname, active !== false ? 1 : 0, teilzeit || 0, fahrzeugfuehrer ? 1 : 0, fahrzeugfuehrerHLFB ? 1 : 0, nef ? 1 : 0, itwMaschinist ? 1 : 0, itwFahrzeugfuehrer ? 1 : 0, sort || 0, personnelNumber || null, roleId || null, oldRtwShifts || 0, department || '1. Abteilung', birthDate || null]
+        'INSERT INTO personnel (name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, old_rtw_shifts, old_rtw_shifts_tag, old_rtw_shifts_nacht, old_rtw_years, old_rtw_start_year, department, birthDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [name, vorname, active !== false ? 1 : 0, teilzeit || 0, fahrzeugfuehrer ? 1 : 0, fahrzeugfuehrerHLFB ? 1 : 0, nef ? 1 : 0, itwMaschinist ? 1 : 0, itwFahrzeugfuehrer ? 1 : 0, sort || 0, personnelNumber || null, roleId || null, totalOld, tag, nacht, yearsOld, startYearOld, department || '1. Abteilung', birthDate || null]
     );
 };
 
 export const updatePersonnel = async (db: AsyncDB, person: any) => {
     // Contact fields removed
-    const { id, name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, personnelNumber, roleId, oldRtwShifts, department, birthDate } = person;
+    const { id, name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, personnelNumber, roleId, oldRtwShifts, oldRtwShiftsTag, oldRtwShiftsNacht, oldRtwYears, oldRtwStartYear, department, birthDate } = person;
+    const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
+    const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
+    const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
+    const rawYearsOld = oldRtwYears ?? person.old_rtw_years;
+    const yearsOld = rawYearsOld != null ? Math.max(1, Number(rawYearsOld) || 1) : null;
+    const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
 
     await db.run(
-        'UPDATE personnel SET name = ?, vorname = ?, active = ?, teilzeit = ?, fahrzeugfuehrer = ?, fahrzeugfuehrerHLFB = ?, nef = ?, itwMaschinist = ?, itwFahrzeugfuehrer = ?, personnelNumber = ?, roleId = ?, old_rtw_shifts = ?, department = ?, birthDate = ? WHERE id = ?',
-        [name, vorname, active !== false ? 1 : 0, teilzeit || 0, fahrzeugfuehrer ? 1 : 0, fahrzeugfuehrerHLFB ? 1 : 0, nef ? 1 : 0, itwMaschinist ? 1 : 0, itwFahrzeugfuehrer ? 1 : 0, personnelNumber || null, roleId || null, oldRtwShifts || 0, department || '1. Abteilung', birthDate || null, id]
+        'UPDATE personnel SET name = ?, vorname = ?, active = ?, teilzeit = ?, fahrzeugfuehrer = ?, fahrzeugfuehrerHLFB = ?, nef = ?, itwMaschinist = ?, itwFahrzeugfuehrer = ?, personnelNumber = ?, roleId = ?, old_rtw_shifts = ?, old_rtw_shifts_tag = ?, old_rtw_shifts_nacht = ?, old_rtw_years = ?, old_rtw_start_year = ?, department = ?, birthDate = ? WHERE id = ?',
+        [name, vorname, active !== false ? 1 : 0, teilzeit || 0, fahrzeugfuehrer ? 1 : 0, fahrzeugfuehrerHLFB ? 1 : 0, nef ? 1 : 0, itwMaschinist ? 1 : 0, itwFahrzeugfuehrer ? 1 : 0, personnelNumber || null, roleId || null, totalOld, tag, nacht, yearsOld, startYearOld, department || '1. Abteilung', birthDate || null, id]
     );
 };
 
@@ -3705,6 +3784,85 @@ export const getGlobalCommentsForMonth = async (db: AsyncDB, year: number, month
     return db.all(
         'SELECT * FROM roster_comments_global WHERE date LIKE ? ORDER BY date',
         [`${prefix}-%`]
+    );
+};
+
+// ---- Roster Day Restrictions (heute kein Tag / heute keine Nacht) ----
+
+export const setDayRestriction = async (db: AsyncDB, personId: number, date: string, noTag: boolean, noNacht: boolean) => {
+    const valTag = noTag ? 1 : 0;
+    const valNacht = noNacht ? 1 : 0;
+    if (!valTag && !valNacht) {
+        await db.run('DELETE FROM roster_day_restrictions WHERE person_id = ? AND date = ?', [personId, date]);
+    } else {
+        await db.run(
+            `INSERT INTO roster_day_restrictions (person_id, date, no_tag, no_nacht, updated_at)
+             VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT(person_id, date) DO UPDATE SET no_tag = excluded.no_tag, no_nacht = excluded.no_nacht, updated_at = CURRENT_TIMESTAMP`,
+            [personId, date, valTag, valNacht]
+        );
+    }
+};
+
+export const getDayRestrictionsForMonth = async (db: AsyncDB, year: number, month: number): Promise<any[]> => {
+    const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+    return db.all(
+        'SELECT * FROM roster_day_restrictions WHERE date LIKE ? ORDER BY date',
+        [`${prefix}-%`]
+    );
+};
+
+export const getDayRestrictionsForDate = async (db: AsyncDB, date: string): Promise<any[]> => {
+    return db.all(
+        'SELECT * FROM roster_day_restrictions WHERE date = ?',
+        [date]
+    );
+};
+
+// ---- Year Carryovers (Jahresübertrag: Guthaben / noch zu fahrende Schichten) ----
+
+export const getYearCarryovers = async (db: AsyncDB, year: number): Promise<any[]> => {
+    return db.all('SELECT * FROM year_carryovers WHERE year = ?', [year]);
+};
+
+export const getYearCarryoversForPerson = async (db: AsyncDB, personId: number): Promise<any[]> => {
+    return db.all('SELECT * FROM year_carryovers WHERE person_id = ? ORDER BY year ASC', [personId]);
+};
+
+export const deleteYearCarryover = async (db: AsyncDB, personId: number, year: number): Promise<void> => {
+    await db.run('DELETE FROM year_carryovers WHERE person_id = ? AND year = ?', [personId, year]);
+};
+
+export const setYearCarryover = async (
+    db: AsyncDB,
+    personId: number,
+    year: number,
+    carryoverShifts: number,
+    carryoverTag: number = 0,
+    carryoverNacht: number = 0,
+    note: string = '',
+    carryoverWeekend: number = 0,
+    carryoverOldShifts?: number | null,
+    carryoverOldTag?: number,
+    carryoverOldNacht?: number
+): Promise<void> => {
+    const oldShiftsVal = carryoverOldShifts === undefined ? null : carryoverOldShifts;
+    const oldTagVal = carryoverOldTag === undefined ? null : carryoverOldTag;
+    const oldNachtVal = carryoverOldNacht === undefined ? null : carryoverOldNacht;
+    await db.run(
+        `INSERT INTO year_carryovers (person_id, year, carryover_shifts, carryover_tag, carryover_nacht, carryover_weekend, carryover_old_shifts, carryover_old_tag, carryover_old_nacht, note, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 0), COALESCE(?, 0), ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(person_id, year) DO UPDATE SET
+            carryover_shifts = excluded.carryover_shifts,
+            carryover_tag = excluded.carryover_tag,
+            carryover_nacht = excluded.carryover_nacht,
+            carryover_weekend = excluded.carryover_weekend,
+            carryover_old_shifts = COALESCE(excluded.carryover_old_shifts, year_carryovers.carryover_old_shifts),
+            carryover_old_tag = COALESCE(?, year_carryovers.carryover_old_tag),
+            carryover_old_nacht = COALESCE(?, year_carryovers.carryover_old_nacht),
+            note = excluded.note,
+            updated_at = CURRENT_TIMESTAMP`,
+        [personId, year, carryoverShifts, carryoverTag, carryoverNacht, carryoverWeekend, oldShiftsVal, oldTagVal, oldNachtVal, note, oldTagVal, oldNachtVal]
     );
 };
 
