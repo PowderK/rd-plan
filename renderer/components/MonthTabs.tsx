@@ -76,6 +76,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [rtwVehicles, setRtwVehicles] = useState<{ id: number; name: string; category?: string }[]>([]);
     const [nefVehicles, setNefVehicles] = useState<{ id: number; name: string; occupancy_mode?: '24h' | 'tag'; category?: string }[]>([]);
     const [itwEnabled, setItwEnabled] = useState<boolean>(false);
+    const [featureItwCountAsTag, setFeatureItwCountAsTag] = useState<boolean>(false);
     const [shiftTypes, setShiftTypes] = useState<{ id: number, code: string, description: string }[]>([]);
     const [auswertungByType, setAuswertungByType] = useState<Record<string, 'off' | 'tag' | 'nacht' | '24h' | 'itw'>>({});
     const [days, setDays] = useState<{ date: string; weekday: string; day: number; dayOfYear: number }[]>([]);
@@ -554,6 +555,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             try {
                 const itwVal = await (window as any).api.getSetting('itw');
                 setItwEnabled(itwVal === 'true' || itwVal === '1');
+                const itwTagVal = await (window as any).api.getSetting(`feature_itw_count_as_tag_${departmentName}`);
+                setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
             } catch { }
             // ITW Sequenzen laden
             try {
@@ -833,6 +836,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 try {
                     const dutyR = await (window as any).api.getItwDutyRoster?.(yearNum);
                     if (Array.isArray(dutyR)) setItwDutyRoster(dutyR);
+                } catch { }
+                try {
+                    const itwTagVal = await (window as any).api.getSetting(`feature_itw_count_as_tag_${departmentName}`);
+                    setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
                 } catch { }
                 try {
                     const feat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${departmentName}`);
@@ -2238,7 +2245,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         else if (t.startsWith('itw_row_')) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
                         else if (/^nef(\d+)?_assist$/.test(t)) { const w = getNefAssistWeight(t); sumDrivenY += w; monthlyIst[mIdx] += w; isShift = true; }
 
-                        if (/^rtw\d+_tag_(1|2)$/.test(t)) tagCntY += 1;
+                        if (/^rtw\d+_tag_(1|2)$/.test(t) || (featureItwCountAsTag && t.startsWith('itw_row_'))) tagCntY += 1;
                         if (/^rtw\d+_nacht_(1|2)$/.test(t)) nachtCntY += 1;
 
                         if (isShift) {
@@ -2488,7 +2495,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         rtwVehicles, nefVehicles, rtwActivations, nefActivations, rtwVehiclePeriods, nefVehiclePeriods, department,
         deptPatternSeqs, hlfbPeriodsByPerson, hlfbPercentage, shiftTransfers, currentMonth, holidays,
         weekendFridayDay, weekendFridayNight, weekendSaturdayDay, weekendSaturdayNight, weekendSundayDay, weekendSundayNight,
-        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap, getNefAssistWeight]);
+        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureItwCountAsTag, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap, getNefAssistWeight]);
 
     // "Wer ist dran?" – Öffnet das Nachrücker-Modal für den gewählten Slot
     const handleOpenWhoIsNext = useCallback(async (slotId: string, dateStr: string, dayOfYear: number, vehicleName: string, currentValue: string, nefShiftMode?: 'tag' | 'nacht' | '24h') => {
@@ -4042,7 +4049,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const cumTarget = targetCumulativeMap?.[key] || 0;
                                         const cumDriven = drivenCumulativeMap?.[key] || 0;
                                         const cumDiff = cumTarget - cumDriven - carryover + remainingOldShifts;
-                                        const total = tn.tag + tn.nacht + nef + itw;
+                                        const total = tn.tag + tn.nacht + nef + (featureItwCountAsTag ? 0 : itw);
                                         const weekend = perPersonWeekendInYear[key] || 0;
 
                                         // Prüfe ob für diesen Monat eine Übernahme vorliegt
@@ -4608,7 +4615,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const cumDriven = drivenCumulativeMap?.[key] || 0;
                                         const cumDiff = cumTarget - cumDriven - carryover + remainingOldShifts;
                                         const weekend = perPersonWeekendInYear[key] || 0;
-                                        const total = tn.tag + tn.nacht + nef + itw;
+                                        const total = tn.tag + tn.nacht + nef + (featureItwCountAsTag ? 0 : itw);
                                         return {
                                             key,
                                             name: p.name,

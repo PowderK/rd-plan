@@ -449,15 +449,14 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
         return hasRd;
       });
 
-      // UI-Safeguard: doppelte aktive Datensätze mit identischem Namen+Vornamen nicht doppelt rendern
-      const seenNames = new Set<string>();
+      // UI-Safeguard: doppelte aktive Datensätze mit identischer H-Nummer (personnelNumber) nicht doppelt rendern
+      const seenHNumbers = new Set<string>();
       const uniqueFilteredPersonnel = (filteredPersonnel || []).filter((p: any) => {
-        const key = `${String(p.name || '').trim().toLowerCase()}|${String(p.vorname || '').trim().toLowerCase()}`;
-        if (!p.vorname || !seenNames.has(key)) {
-          if (p.vorname) seenNames.add(key);
-          return true;
-        }
-        return false;
+        const hNum = String(p.personnelNumber || '').trim().toUpperCase();
+        if (!hNum) return true;
+        if (seenHNumbers.has(hNum)) return false;
+        seenHNumbers.add(hNum);
+        return true;
       });
 
       console.log('[DutyRoster Initial] Personnel before filter:', list?.length || 0, '| after filter:', uniqueFilteredPersonnel?.length || 0);

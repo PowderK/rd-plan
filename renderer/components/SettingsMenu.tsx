@@ -177,6 +177,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   const [featureTaucher, setFeatureTaucher] = useState(true);
   const [featureAutoUe50, setFeatureAutoUe50] = useState(true);
   const [itwFeatureEnabled, setItwFeatureEnabled] = useState(false);
+  const [featureItwCountAsTag, setFeatureItwCountAsTag] = useState(false);
   // "Wer ist dran?" Feature & Scoring Konfiguration
   const [featureWhoIsNext, setFeatureWhoIsNext] = useState<boolean>(true);
   const [whoIsNextStrictPrevNight, setWhoIsNextStrictPrevNight] = useState<boolean>(true);
@@ -266,6 +267,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       featureTaucher,
       featureAutoUe50,
       itwFeatureEnabled,
+      featureItwCountAsTag,
       featureWhoIsNext,
       whoIsNextStrictPrevNight,
       whoIsNextWeightBalance,
@@ -308,6 +310,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
     featureTaucher,
     featureAutoUe50,
     itwFeatureEnabled,
+    featureItwCountAsTag,
     featureWhoIsNext,
     whoIsNextStrictPrevNight,
     whoIsNextWeightBalance,
@@ -627,7 +630,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
         abstinence: Number(whoIsNextWeightAbstinence) || 0,
         weekend: Number(whoIsNextWeightWeekend) || 0
       }));
-      // ITW global speichern
+      // ITW global & abteilungsspezifisch speichern
+      await (window as any).api.setSetting(`feature_itw_count_as_tag_${selectedDepartment}`, featureItwCountAsTag ? 'true' : 'false');
       await (window as any).api.setSetting('itw', itwFeatureEnabled ? 'true' : 'false');
       await (window as any).api.setSetting('itw_rotation_pattern', JSON.stringify(itwRotationPhases));
       await (window as any).api.setSetting('itw_vorplanung_year', String(itwVorplanungYear));
@@ -813,6 +817,10 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
           const globT = await (window as any).api.getSetting('feature_taucher');
           setFeatureTaucher(globT === null || globT === undefined ? true : (globT === 'true' || globT === true || globT === '1'));
         }
+      } catch { }
+      try {
+        const itwTagFeat = await (window as any).api.getSetting(`feature_itw_count_as_tag_${selectedDepartment}`);
+        setFeatureItwCountAsTag(itwTagFeat === 'true' || itwTagFeat === true || itwTagFeat === '1');
       } catch { }
       try {
         const autoUe50Feat = await (window as any).api.getSetting(`feature_auto_ue50_${selectedDepartment}`);
@@ -2356,20 +2364,39 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
-                <input
-                  type="checkbox"
-                  id="featureItw"
-                  checked={itwFeatureEnabled}
-                  onChange={(e) => setItwFeatureEnabled(e.target.checked)}
-                  style={{ marginTop: 2 }}
-                />
-                <label htmlFor="featureItw" style={{ cursor: 'pointer', margin: 0 }}>
-                  <strong>ITW Vorplanung</strong>
-                  <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
-                    Blendet alle ITW-Bereiche in Dienstplan, Fahrzeuge und Personal ein oder aus.
+              <div style={{ padding: '12px 16px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
+                  <input
+                    type="checkbox"
+                    id="featureItw"
+                    checked={itwFeatureEnabled}
+                    onChange={(e) => setItwFeatureEnabled(e.target.checked)}
+                    style={{ marginTop: 2 }}
+                  />
+                  <label htmlFor="featureItw" style={{ cursor: 'pointer', margin: 0 }}>
+                    <strong>ITW Vorplanung</strong>
+                    <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
+                      Blendet alle ITW-Bereiche in Dienstplan, Fahrzeuge und Personal ein oder aus.
+                    </div>
+                  </label>
+                </div>
+                {itwFeatureEnabled && (
+                  <div style={{ marginLeft: 36, display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start', padding: '10px 12px', background: '#ffffff', borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                    <input
+                      type="checkbox"
+                      id="featureItwCountAsTag"
+                      checked={featureItwCountAsTag}
+                      onChange={(e) => setFeatureItwCountAsTag(e.target.checked)}
+                      style={{ marginTop: 2 }}
+                    />
+                    <label htmlFor="featureItwCountAsTag" style={{ cursor: 'pointer', margin: 0 }}>
+                      <strong style={{ fontSize: '0.9em', color: '#1e293b' }}>ITW-Schichten als Tagschicht zählen</strong>
+                      <div style={{ fontSize: '0.85em', color: '#64748b', marginTop: 2 }}>
+                        Wenn aktiviert, werden eingeteilte ITW-Schichten dieser Abteilung in der Tag/Nacht-Waage und beim Tag-Überhang am Jahresende als Tagschichten mitgezählt.
+                      </div>
+                    </label>
                   </div>
-                </label>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
