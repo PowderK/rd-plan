@@ -222,6 +222,8 @@ export async function calculateYearEndCarryovers(
     const featureOldRtwCalc = featOldRtwCalcVal === 'true' || featOldRtwCalcVal === true;
     const defaultOldYearsVal = await api.getSetting?.(`old_rtw_default_years_${departmentName}`);
     const defaultOldYears = Math.max(1, Number(defaultOldYearsVal) || 1);
+    const itwCountAsTagVal = await api.getSetting?.(`feature_itw_count_as_tag_${departmentName}`);
+    const featureItwCountAsTag = itwCountAsTagVal === 'true' || itwCountAsTagVal === true || itwCountAsTagVal === '1';
 
     const frDay = await api.getSetting?.('weekend_friday_day') === 'true';
     const frNight = await api.getSetting?.('weekend_friday_night') === 'true';
@@ -405,6 +407,7 @@ export async function calculateYearEndCarryovers(
                 const t = String(cell?.type || '');
                 if (t.startsWith('itw_row_')) {
                     sumDriven += 1;
+                    if (featureItwCountAsTag) tagCntY += 1;
                     personDrivenShifts.push({ date: iso, isTag: true, isNacht: false });
 
                     const dow = new Date(iso).getDay();

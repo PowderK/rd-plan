@@ -1266,19 +1266,19 @@ export const setPersonnelActive = async (db: AsyncDB, id: number, active: boolea
 export const cleanupDuplicatePersonnel = async (db: AsyncDB): Promise<void> => {
     try {
         const dupGroups = await db.all(
-            `SELECT LOWER(TRIM(name)) as n, LOWER(TRIM(COALESCE(vorname, ''))) as v
+            `SELECT UPPER(TRIM(COALESCE(personnelNumber, ''))) as pnum
              FROM personnel
-             WHERE active = 1 AND TRIM(COALESCE(vorname, '')) != ''
-             GROUP BY LOWER(TRIM(name)), LOWER(TRIM(COALESCE(vorname, '')))
+             WHERE active = 1 AND TRIM(COALESCE(personnelNumber, '')) != ''
+             GROUP BY UPPER(TRIM(COALESCE(personnelNumber, '')))
              HAVING COUNT(*) > 1`
         );
         for (const g of dupGroups || []) {
             const rows = await db.all(
                 `SELECT p.*, (SELECT COUNT(*) FROM duty_roster d WHERE d.personId = p.id AND d.personType = 'person') as rosterCount
                  FROM personnel p
-                 WHERE p.active = 1 AND LOWER(TRIM(p.name)) = ? AND LOWER(TRIM(COALESCE(p.vorname, ''))) = ?
+                 WHERE p.active = 1 AND UPPER(TRIM(COALESCE(p.personnelNumber, ''))) = ?
                  ORDER BY rosterCount DESC, p.id ASC`,
-                [g.n, g.v]
+                [g.pnum]
             );
             if (!rows || rows.length < 2) continue;
             const primary = rows[0];
@@ -1294,7 +1294,7 @@ export const cleanupDuplicatePersonnel = async (db: AsyncDB): Promise<void> => {
                         [primary.id, dup.id]
                     ).catch(() => {});
                     await db.run(`UPDATE personnel SET active = 0 WHERE id = ?`, [dup.id]);
-                    console.log(`[Cleanup] Duplicate personnel #${dup.id} (${dup.name}, ${dup.vorname}) archived into #${primary.id}`);
+                    console.log(`[Cleanup] Duplicate personnel #${dup.id} (${dup.personnelNumber}: ${dup.name}, ${dup.vorname}) archived into #${primary.id}`);
                 }
             }
         }
