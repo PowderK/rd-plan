@@ -214,8 +214,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         const loadYearOptions = async () => {
             try {
                 const plannings = await (window as any).api.getYearPlannings?.();
+                const curDept = departmentName || '1. Abteilung';
                 const years = Array.isArray(plannings)
                     ? plannings
+                        .filter((p: any) => (p.department || '1. Abteilung') === curDept)
                         .map((p: any) => Number(p.year))
                         .filter((y: number) => Number.isFinite(y))
                     : [];
@@ -227,7 +229,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         };
 
         loadYearOptions();
-    }, [year]);
+    }, [year, departmentName]);
 
     useEffect(() => {
         if (!itwEnabled && viewMode === 'itw') {
@@ -4187,7 +4189,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div className={styles.sidebarSub}></div>
                                             <Kontrollkasten
                                                 items={items}
-                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0)}
+                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) > 0)}
                                                 showWeekendShifts={showWeekendShifts}
                                                 showItw={itwEnabled}
                                                 availablePersonKeys={availablePersonKeys}
@@ -4739,7 +4741,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div className={styles.sidebarSub}></div>
                                             <Kontrollkasten
                                                 items={items}
-                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0)}
+                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) > 0)}
                                                 showItw={itwEnabled}
                                                 highlightedPersonKey={highlightedPersonKey}
                                                 setHighlightedPersonKey={setHighlightedPersonKey}
