@@ -557,6 +557,23 @@ const EditPerson: React.FC = () => {
           // console.error('Person not found for ID:', id);
         }
 
+        // Lade Abteilungsperioden vor Feature-Prüfung, damit Abteilungswechsler (z. B. 3. -> 2. Abteilung) alle relevanten Features sehen
+        const depPeriods = await (window as any).api.getPersonnelDepartmentPeriods(id);
+        setDepartmentPeriods(depPeriods || []);
+
+        const deptCandidatesRaw = [
+          person?.department,
+          ...((depPeriods || []).map((dp: any) => dp.department)),
+          department
+        ].filter((d: any) => typeof d === 'string' && d.trim() !== '');
+        const hasAllDept = deptCandidatesRaw.some((d: string) => d.trim().toLowerCase() === 'all');
+        const personDepts = Array.from(new Set(
+          hasAllDept
+            ? ['1. Abteilung', '2. Abteilung', '3. Abteilung']
+            : deptCandidatesRaw.map((d: string) => d.trim())
+        ));
+        if (personDepts.length === 0) personDepts.push('1. Abteilung');
+
         // Lade Rollen
         try {
           let list: any[] = [];
@@ -588,17 +605,34 @@ const EditPerson: React.FC = () => {
           console.warn('Unexpected error loading roles:', error);
         }
 
-        const currentDept = person?.department || department || '1. Abteilung';
-
         try {
-          const oldRtwFeat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${currentDept}`);
-          setShowOldRtwShiftsFeature(oldRtwFeat === 'true' || oldRtwFeat === true);
-          const oldRtwCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${currentDept}`);
-          const carryFeat = await (window as any).api.getSetting(`feature_year_carryover_${currentDept}`);
-          const isCarryActive = carryFeat === 'true' || carryFeat === true;
-          setShowYearCarryoverFeature(isCarryActive);
-          setShowOldRtwCalcFeature((oldRtwCalc === 'true' || oldRtwCalc === true) && isCarryActive);
-          if (carryFeat === 'true' || carryFeat === true) {
+          let anyOldRtwShifts = false;
+          let anyOldRtwCalc = false;
+          let anyCarryover = false;
+          let firstActiveOldYears: number | null = null;
+          for (const d of personDepts) {
+            const oldRtwFeat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${d}`);
+            const isOldShifts = oldRtwFeat === 'true' || oldRtwFeat === true;
+            if (isOldShifts) {
+              anyOldRtwShifts = true;
+              if (firstActiveOldYears === null) {
+                const dy = await (window as any).api.getSetting(`old_rtw_default_years_${d}`);
+                if (dy) firstActiveOldYears = Math.max(1, Number(dy) || 1);
+              }
+            }
+            const oldRtwCalc = await (window as any).api.getSetting(`feature_old_rtw_calc_${d}`);
+            const carryFeat = await (window as any).api.getSetting(`feature_year_carryover_${d}`);
+            const isCarry = carryFeat === 'true' || carryFeat === true;
+            if (isCarry) anyCarryover = true;
+            if ((oldRtwCalc === 'true' || oldRtwCalc === true) && isCarry) anyOldRtwCalc = true;
+          }
+          setShowOldRtwShiftsFeature(anyOldRtwShifts);
+          setShowYearCarryoverFeature(anyCarryover);
+          setShowOldRtwCalcFeature(anyOldRtwCalc);
+          if (firstActiveOldYears !== null && person && !(person.old_rtw_years != null && !(Number(person.old_rtw_years) === 1 && person.old_rtw_start_year == null))) {
+            setOldRtwYears(firstActiveOldYears);
+          }
+          if (anyCarryover) {
             try {
               const list = await (window as any).api?.getYearCarryoversForPerson?.(id);
               if (Array.isArray(list) && list.length > 0) {
@@ -634,8 +668,15 @@ const EditPerson: React.FC = () => {
         }
 
         try {
-          const feat = await (window as any).api.getSetting(`feature_shift_transfers_${currentDept}`);
-          setShowShiftTransferFeature(feat === 'true' || feat === true);
+          let anyShiftTransfer = false;
+          for (const d of personDepts) {
+            const feat = await (window as any).api.getSetting(`feature_shift_transfers_${d}`);
+            if (feat === 'true' || feat === true) {
+              anyShiftTransfer = true;
+              break;
+            }
+          }
+          setShowShiftTransferFeature(anyShiftTransfer);
         } catch { }
 
         // Lade Qualifikationsperioden
@@ -647,10 +688,6 @@ const EditPerson: React.FC = () => {
         // Lade Aktivitätsperioden
         const actPeriods = await (window as any).api.getPersonnelActivePeriods(id);
         setActivePeriods(actPeriods || []);
-
-        // Lade Abteilungsperioden
-        const depPeriods = await (window as any).api.getPersonnelDepartmentPeriods(id);
-        setDepartmentPeriods(depPeriods || []);
 
         // console.log('editPerson data loading completed for ID:', id);
       } catch (error) {
