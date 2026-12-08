@@ -48,8 +48,9 @@ export function departmentAppliesInMonth(
   year: number,
   monthIndex: number
 ): boolean {
+  const rawDept = String(period.department || '').trim().toLowerCase();
   const targetDept = normalizeDepartmentName(departmentName);
-  if (normalizeDepartmentName(period.department) !== targetDept) return false;
+  if (rawDept !== 'all' && normalizeDepartmentName(period.department) !== targetDept) return false;
 
   const start = String(period.startDate || period.start_date || '').slice(0, 10);
   if (!start) return false;

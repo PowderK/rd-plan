@@ -423,6 +423,7 @@ const DepartmentPeriodForm: React.FC<DepartmentPeriodFormProps> = ({ onSave, onC
               <option value="1. Abteilung">1. Abteilung</option>
               <option value="2. Abteilung">2. Abteilung</option>
               <option value="3. Abteilung">3. Abteilung</option>
+              <option value="all">Abteilungsübergreifend (Alle Abteilungen)</option>
             </select>
           </div>
           <div style={{ marginBottom: '16px' }}>
@@ -1340,7 +1341,7 @@ const EditPerson: React.FC = () => {
               {departmentPeriods.length > 0 ? (
                 departmentPeriods.map(period => (
                   <tr key={period.id} style={{ borderBottom: '1px solid #dee2e6' }}>
-                    <td style={{ padding: '12px' }}>{period.department}</td>
+                    <td style={{ padding: '12px' }}>{period.department === 'all' ? 'Abteilungsübergreifend (Alle Abteilungen)' : period.department}</td>
                     <td style={{ padding: '12px' }}>{period.startDate}</td>
                     <td style={{ padding: '12px' }}>{period.endDate || 'Laufend'}</td>
                     <td style={{ padding: '12px', textAlign: 'center', whiteSpace: 'nowrap' }}>

@@ -449,9 +449,19 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
         return hasRd;
       });
 
-      console.log('[DutyRoster Initial] Personnel before filter:', list?.length || 0, '| after filter:', filteredPersonnel?.length || 0);
+      // UI-Safeguard: doppelte aktive Datensätze mit identischer H-Nummer (personnelNumber) nicht doppelt rendern
+      const seenHNumbers = new Set<string>();
+      const uniqueFilteredPersonnel = (filteredPersonnel || []).filter((p: any) => {
+        const hNum = String(p.personnelNumber || '').trim().toUpperCase();
+        if (!hNum) return true;
+        if (seenHNumbers.has(hNum)) return false;
+        seenHNumbers.add(hNum);
+        return true;
+      });
+
+      console.log('[DutyRoster Initial] Personnel before filter:', list?.length || 0, '| after filter:', uniqueFilteredPersonnel?.length || 0);
       setTaucherPersonIds(taucherSet);
-      setPersonnel(filteredPersonnel || []);
+      setPersonnel(uniqueFilteredPersonnel);
       setAzubis(Array.isArray(azubiList) ? azubiList : []);
       setAzubiPeriods(Array.isArray(allPeriods) ? allPeriods : []);
 
@@ -459,7 +469,15 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
       try {
         const plannings = await (window as any).api.getYearPlannings?.();
         if (plannings && Array.isArray(plannings)) {
-          setYearPlannings(plannings.map((p: any) => ({ year: Number(p.year), filePath: String(p.filePath) })));
+          const uniqueByYear = new Map<number, { year: number; filePath: string }>();
+          for (const p of plannings) {
+            const y = Number(p.year);
+            const existing = uniqueByYear.get(y);
+            if (!existing || (departmentName && p.department === departmentName)) {
+              uniqueByYear.set(y, { year: y, filePath: String(p.filePath || '') });
+            }
+          }
+          setYearPlannings(Array.from(uniqueByYear.values()).sort((a, b) => a.year - b.year));
         } else {
           setYearPlannings([]);
         }

@@ -274,6 +274,7 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
         }
     } catch (e) {
     }
+    await cleanupDuplicatePersonnel(db);
 
     // --- Roles Tabelle für Rechteverwaltung (Migration für existierende DBs) ---
     try {
@@ -1086,7 +1087,7 @@ export const deleteShift = async (db: AsyncDB, id: number) => {
     await db.run('DELETE FROM shifts WHERE id = ?', [id]);
 };
 
-export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false, date?: string, department?: string) => {
+export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false, date?: string, department?: string, ignoreStartDate: boolean = false) => {
     if (includeInactive && (!department || department === 'all')) {
         return await db.all('SELECT * FROM personnel ORDER BY sort ASC, id ASC');
     }
@@ -1104,15 +1105,24 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
                     [p.id]
                 );
                 if (hasDeptPeriods) {
-                    const period = await db.get(
-                        `SELECT department FROM personnel_department_periods 
-                         WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
-                         ORDER BY start_date DESC LIMIT 1`,
-                        [p.id, currentDate, currentDate]
+                    const periods = await db.all(
+                        ignoreStartDate
+                            ? `SELECT department FROM personnel_department_periods 
+                               WHERE person_id = ? AND (end_date IS NULL OR end_date >= ?) 
+                               ORDER BY start_date DESC`
+                            : `SELECT department FROM personnel_department_periods 
+                               WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
+                               ORDER BY start_date DESC`,
+                        ignoreStartDate ? [p.id, currentDate] : [p.id, currentDate, currentDate]
                     );
-                    if (!period || normalizeDepartment(period.department) !== normalizeDepartment(department)) continue;
+                    const matchesDept = (periods || []).some((per: any) =>
+                        String(per.department || '').trim().toLowerCase() === 'all' ||
+                        normalizeDepartment(per.department) === normalizeDepartment(department)
+                    );
+                    if (!matchesDept) continue;
                 } else {
-                    if (normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) continue;
+                    const rawDept = String(p.department || '1. Abteilung').trim().toLowerCase();
+                    if (rawDept !== 'all' && normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) continue;
                 }
             }
             
@@ -1165,10 +1175,14 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
             isActive = (p.active !== 0 && p.active !== false);
         } else {
             const isActiveInPeriod = await db.get(
-                `SELECT 1 FROM personnel_active_periods 
-                 WHERE personId = ? AND active = 1 
-                 AND startYM <= ? AND (endYM IS NULL OR endYM >= ?) LIMIT 1`,
-                [p.id, startLimit, endLimit]
+                ignoreStartDate
+                    ? `SELECT 1 FROM personnel_active_periods 
+                       WHERE personId = ? AND active = 1 
+                       AND (endYM IS NULL OR endYM >= ?) LIMIT 1`
+                    : `SELECT 1 FROM personnel_active_periods 
+                       WHERE personId = ? AND active = 1 
+                       AND startYM <= ? AND (endYM IS NULL OR endYM >= ?) LIMIT 1`,
+                ignoreStartDate ? [p.id, endLimit] : [p.id, startLimit, endLimit]
             );
             isActive = !!isActiveInPeriod;
         }
@@ -1201,17 +1215,26 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
             );
 
             if (hasDeptPeriods) {
-                const period = await db.get(
-                    `SELECT department FROM personnel_department_periods 
-                     WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
-                     ORDER BY start_date DESC LIMIT 1`,
-                    [p.id, deptStartLimit, deptEndLimit]
+                const periods = await db.all(
+                    ignoreStartDate
+                        ? `SELECT department FROM personnel_department_periods 
+                           WHERE person_id = ? AND (end_date IS NULL OR end_date >= ?) 
+                           ORDER BY start_date DESC`
+                        : `SELECT department FROM personnel_department_periods 
+                           WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
+                           ORDER BY start_date DESC`,
+                    ignoreStartDate ? [p.id, deptEndLimit] : [p.id, deptStartLimit, deptEndLimit]
                 );
-                if (!period || normalizeDepartment(period.department) !== normalizeDepartment(department)) {
+                const matchesDept = (periods || []).some((per: any) =>
+                    String(per.department || '').trim().toLowerCase() === 'all' ||
+                    normalizeDepartment(per.department) === normalizeDepartment(department)
+                );
+                if (!matchesDept) {
                     continue;
                 }
             } else {
-                if (normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) {
+                const rawDept = String(p.department || '1. Abteilung').trim().toLowerCase();
+                if (rawDept !== 'all' && normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) {
                     continue;
                 }
             }
@@ -1260,6 +1283,46 @@ export const deletePersonnel = async (db: AsyncDB, id: number) => {
 
 export const setPersonnelActive = async (db: AsyncDB, id: number, active: boolean) => {
     await db.run('UPDATE personnel SET active = ? WHERE id = ?', [active ? 1 : 0, id]);
+};
+
+export const cleanupDuplicatePersonnel = async (db: AsyncDB): Promise<void> => {
+    try {
+        const dupGroups = await db.all(
+            `SELECT UPPER(TRIM(COALESCE(personnelNumber, ''))) as pnum
+             FROM personnel
+             WHERE active = 1 AND TRIM(COALESCE(personnelNumber, '')) != ''
+             GROUP BY UPPER(TRIM(COALESCE(personnelNumber, '')))
+             HAVING COUNT(*) > 1`
+        );
+        for (const g of dupGroups || []) {
+            const rows = await db.all(
+                `SELECT p.*, (SELECT COUNT(*) FROM duty_roster d WHERE d.personId = p.id AND d.personType = 'person') as rosterCount
+                 FROM personnel p
+                 WHERE p.active = 1 AND UPPER(TRIM(COALESCE(p.personnelNumber, ''))) = ?
+                 ORDER BY rosterCount DESC, p.id ASC`,
+                [g.pnum]
+            );
+            if (!rows || rows.length < 2) continue;
+            const primary = rows[0];
+            for (let i = 1; i < rows.length; i++) {
+                const dup = rows[i];
+                if (Number(dup.rosterCount) === 0) {
+                    await db.run(
+                        `UPDATE OR IGNORE personnel_department_periods SET person_id = ? WHERE person_id = ?`,
+                        [primary.id, dup.id]
+                    ).catch(() => {});
+                    await db.run(
+                        `UPDATE OR IGNORE qualification_periods SET personId = ? WHERE personId = ?`,
+                        [primary.id, dup.id]
+                    ).catch(() => {});
+                    await db.run(`UPDATE personnel SET active = 0 WHERE id = ?`, [dup.id]);
+                    console.log(`[Cleanup] Duplicate personnel #${dup.id} (${dup.personnelNumber}: ${dup.name}, ${dup.vorname}) archived into #${primary.id}`);
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('[Cleanup] Duplicate personnel cleanup skipped:', e);
+    }
 };
 
 export const getPersonById = async (db: AsyncDB, id: number) => {
@@ -2771,7 +2834,7 @@ export const getUniqueDepartments = async (db: AsyncDB) => {
             SELECT department FROM personnel_department_periods
             UNION
             SELECT department FROM azubis
-        ) WHERE department IS NOT NULL AND department != ''
+        ) WHERE department IS NOT NULL AND department != '' AND LOWER(TRIM(department)) != 'all'
     `);
     return rows.map((r: any) => r.department);
 };

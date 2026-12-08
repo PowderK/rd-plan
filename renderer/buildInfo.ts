@@ -1,5 +1,5 @@
 // buildInfo.ts
 export const BUILD_INFO = {
-  version: '1.6.4',
-  build: 1588
+  version: '1.7.0',
+  build: 1596
 };

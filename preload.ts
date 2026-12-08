@@ -55,7 +55,7 @@ contextBridge.exposeInMainWorld('api', {
     openAddPersonWindow: () => ipcRenderer.send('open-add-person-window'),
     openEditPersonWindow: (id: number, tab?: string) => ipcRenderer.send('open-edit-person-window', id, tab),
     openConfirmDeleteWindow: (id: number, type: string = 'person') => ipcRenderer.send('open-confirm-delete-window', id, type),
-    getPersonnelList: (includeInactive?: boolean, date?: string, department?: string) => ipcRenderer.invoke('get-personnel-list', includeInactive === true, date, department),
+    getPersonnelList: (includeInactive?: boolean, date?: string, department?: string, ignoreStartDate?: boolean) => ipcRenderer.invoke('get-personnel-list', includeInactive === true, date, department, ignoreStartDate === true),
     addPerson: (person: any) => ipcRenderer.invoke('add-person', person),
     updatePerson: (person: any) => ipcRenderer.invoke('update-person', person),
     deletePerson: (id: number) => ipcRenderer.invoke('delete-person', id),

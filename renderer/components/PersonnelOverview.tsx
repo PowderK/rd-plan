@@ -381,9 +381,10 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
   const loadPersonnel = useCallback(async () => {
     setLoading(true);
     // Wenn inaktive angezeigt werden sollen: includeInactive=true, date egal
-    // Wenn inaktive ausgeblendet werden sollen: includeInactive=false, date=Aktuelles Jahr
-    const currentYear = new Date().getFullYear().toString();
-    const list = await (window as any).api.getPersonnelList(showInactive, showInactive ? undefined : currentYear, departmentName);
+    // Wenn inaktive ausgeblendet werden sollen: includeInactive=false, date=aktuelles Datum
+    // ignoreStartDate=true: Im Personal-Menü greift der Filter nur am Ende eines Zeitraums, nicht am Anfang (z.B. zukünftiger Start 01.01.2027 bleibt sichtbar)
+    const currentDate = new Date().toISOString().slice(0, 10);
+    const list = await (window as any).api.getPersonnelList(showInactive, showInactive ? undefined : currentDate, departmentName, true);
     setPersonnel(list);
     setLoading(false);
   }, [showInactive, departmentName]);
@@ -755,30 +756,30 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
     const currentYM = new Date().toISOString().slice(0, 7);
     const currentDate = new Date().toISOString().slice(0, 10);
     
-    // 1. Check department periods
+    // 1. Check department periods (only filter by end date, not start date, so future-starting staff remain visible)
     // In 'all' view, we don't filter by department activity
     if (departmentName && departmentName !== 'all') {
       const targetDept = normalizeDepartmentName(departmentName);
       const dPeriods = departmentPeriods[p.id] || [];
       if (dPeriods.length > 0) {
-        const inDept = dPeriods.some((per: any) => 
-          normalizeDepartmentName(per.department) === targetDept &&
-          per.startDate <= currentDate &&
+        const inDept = dPeriods.some((per: any) =>
+          (String(per.department || '').trim().toLowerCase() === 'all' ||
+           normalizeDepartmentName(per.department) === targetDept) &&
           (!per.endDate || per.endDate >= currentDate)
         );
         if (!inDept) return false;
       } else {
         // Fallback to legacy department flag if no periods exist
-        if (normalizeDepartmentName(p.department) !== targetDept) return false;
+        if (String(p.department || '').trim().toLowerCase() !== 'all' &&
+            normalizeDepartmentName(p.department) !== targetDept) return false;
       }
     }
 
-    // 2. Check active periods (fitness for duty)
+    // 2. Check active periods (fitness for duty; only filter by endYM)
     const periods = activePeriods[p.id];
     if (periods && periods.length > 0) {
       return periods.some(per =>
         per.active &&
-        per.startYM <= currentYM &&
         (!per.endYM || per.endYM >= currentYM)
       );
     }
@@ -1317,7 +1318,7 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
 
             targetPersonId = res?.lastInsertRowid || res?.lastID;
             if (!targetPersonId) {
-              const currentList = await (window as any).api.getPersonnelList(true, undefined, departmentName);
+              const currentList = await (window as any).api.getPersonnelList(true, undefined, departmentName, true);
               const found = currentList.find((p: any) => p.name === name && p.vorname === vorname);
               if (found) targetPersonId = found.id;
             }

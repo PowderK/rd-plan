@@ -17,7 +17,7 @@ export interface DatabaseConfig {
 
 export interface DatabaseAdapter {
   // Personnel
-  getPersonnel(includeInactive?: boolean, date?: string, department?: string): Promise<any[]>;
+  getPersonnel(includeInactive?: boolean, date?: string, department?: string, ignoreStartDate?: boolean): Promise<any[]>;
   getPersonById(id: number): Promise<any | null>;
   addPersonnel(person: any): Promise<any>;
   updatePersonnel(person: any): Promise<void>;
@@ -245,9 +245,9 @@ export interface DatabaseAdapter {
 class SQLiteAdapter implements DatabaseAdapter {
   constructor(private db: AsyncDB) { }
 
-  async getPersonnel(includeInactive?: boolean, date?: string, department?: string) {
+  async getPersonnel(includeInactive?: boolean, date?: string, department?: string, ignoreStartDate?: boolean) {
     const { getPersonnel } = await import('./database');
-    return getPersonnel(this.db, !!includeInactive, date, department);
+    return getPersonnel(this.db, !!includeInactive, date, department, !!ignoreStartDate);
   }
   async setPersonnelActive(id: number, active: boolean) {
     const { setPersonnelActive } = await import('./database');
@@ -1813,6 +1813,9 @@ export class DatabaseManager {
     if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_nacht')) {
       await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_nacht INTEGER DEFAULT 0");
     }
+
+    const { cleanupDuplicatePersonnel } = await import('./database');
+    await cleanupDuplicatePersonnel(db);
 
     // Migration: add 'birthDate' to personnel if missing
     if (!personnelCols.some((c: any) => c.name === 'birthDate')) {

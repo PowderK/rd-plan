@@ -76,6 +76,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [rtwVehicles, setRtwVehicles] = useState<{ id: number; name: string; category?: string }[]>([]);
     const [nefVehicles, setNefVehicles] = useState<{ id: number; name: string; occupancy_mode?: '24h' | 'tag'; category?: string }[]>([]);
     const [itwEnabled, setItwEnabled] = useState<boolean>(false);
+    const [featureItwCountAsTag, setFeatureItwCountAsTag] = useState<boolean>(false);
     const [shiftTypes, setShiftTypes] = useState<{ id: number, code: string, description: string }[]>([]);
     const [auswertungByType, setAuswertungByType] = useState<Record<string, 'off' | 'tag' | 'nacht' | '24h' | 'itw'>>({});
     const [days, setDays] = useState<{ date: string; weekday: string; day: number; dayOfYear: number }[]>([]);
@@ -213,8 +214,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         const loadYearOptions = async () => {
             try {
                 const plannings = await (window as any).api.getYearPlannings?.();
+                const curDept = departmentName || '1. Abteilung';
                 const years = Array.isArray(plannings)
                     ? plannings
+                        .filter((p: any) => (p.department || '1. Abteilung') === curDept)
                         .map((p: any) => Number(p.year))
                         .filter((y: number) => Number.isFinite(y))
                     : [];
@@ -226,7 +229,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         };
 
         loadYearOptions();
-    }, [year]);
+    }, [year, departmentName]);
 
     useEffect(() => {
         if (!itwEnabled && viewMode === 'itw') {
@@ -516,29 +519,21 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 }
             } catch { }
             try {
-                const sws = await (window as any).api.getSetting('show_weekend_shifts');
-                setShowWeekendShifts(sws === 'true');
-            } catch { }
-            try {
-                const frDay = await (window as any).api.getSetting('weekend_friday_day');
-                setWeekendFridayDay(frDay === 'true');
-                const frNight = await (window as any).api.getSetting('weekend_friday_night');
-                setWeekendFridayNight(frNight === 'true');
-                
-                const saDay = await (window as any).api.getSetting('weekend_saturday_day');
-                setWeekendSaturdayDay(saDay !== 'false');
-                const saNight = await (window as any).api.getSetting('weekend_saturday_night');
-                setWeekendSaturdayNight(saNight !== 'false');
-                
-                const suDay = await (window as any).api.getSetting('weekend_sunday_day');
-                setWeekendSundayDay(suDay !== 'false');
-                const suNight = await (window as any).api.getSetting('weekend_sunday_night');
-                setWeekendSundayNight(suNight !== 'false');
-
-                const holDay = await (window as any).api.getSetting('weekend_holiday_day');
-                setWeekendHolidayDay(holDay === 'true');
-                const holNight = await (window as any).api.getSetting('weekend_holiday_night');
-                setWeekendHolidayNight(holNight === 'true');
+                const dept = departmentName || '1. Abteilung';
+                const getDeptOrGlobal = async (key: string) => {
+                    const deptVal = await (window as any).api.getSetting(`${key}_${dept}`);
+                    if (deptVal !== null && deptVal !== undefined) return deptVal;
+                    return await (window as any).api.getSetting(key);
+                };
+                setShowWeekendShifts((await getDeptOrGlobal('show_weekend_shifts')) === 'true');
+                setWeekendFridayDay((await getDeptOrGlobal('weekend_friday_day')) === 'true');
+                setWeekendFridayNight((await getDeptOrGlobal('weekend_friday_night')) === 'true');
+                setWeekendSaturdayDay((await getDeptOrGlobal('weekend_saturday_day')) !== 'false');
+                setWeekendSaturdayNight((await getDeptOrGlobal('weekend_saturday_night')) !== 'false');
+                setWeekendSundayDay((await getDeptOrGlobal('weekend_sunday_day')) !== 'false');
+                setWeekendSundayNight((await getDeptOrGlobal('weekend_sunday_night')) !== 'false');
+                setWeekendHolidayDay((await getDeptOrGlobal('weekend_holiday_day')) === 'true');
+                setWeekendHolidayNight((await getDeptOrGlobal('weekend_holiday_night')) === 'true');
             } catch { }
             try { const r = await (window as any).api.getRtwVehicles?.(year); if (Array.isArray(r)) setRtwVehicles(r); } catch { }
             try { const n = await (window as any).api.getNefVehicles?.(year); if (Array.isArray(n)) setNefVehicles(n); } catch { }
@@ -554,6 +549,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             try {
                 const itwVal = await (window as any).api.getSetting('itw');
                 setItwEnabled(itwVal === 'true' || itwVal === '1');
+                const itwTagVal = await (window as any).api.getSetting(`feature_itw_count_as_tag_${departmentName}`);
+                setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
             } catch { }
             // ITW Sequenzen laden
             try {
@@ -833,6 +830,27 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 try {
                     const dutyR = await (window as any).api.getItwDutyRoster?.(yearNum);
                     if (Array.isArray(dutyR)) setItwDutyRoster(dutyR);
+                } catch { }
+                try {
+                    const dept = departmentName || '1. Abteilung';
+                    const getDeptOrGlobal = async (key: string) => {
+                        const deptVal = await (window as any).api.getSetting(`${key}_${dept}`);
+                        if (deptVal !== null && deptVal !== undefined) return deptVal;
+                        return await (window as any).api.getSetting(key);
+                    };
+                    setShowWeekendShifts((await getDeptOrGlobal('show_weekend_shifts')) === 'true');
+                    setWeekendFridayDay((await getDeptOrGlobal('weekend_friday_day')) === 'true');
+                    setWeekendFridayNight((await getDeptOrGlobal('weekend_friday_night')) === 'true');
+                    setWeekendSaturdayDay((await getDeptOrGlobal('weekend_saturday_day')) !== 'false');
+                    setWeekendSaturdayNight((await getDeptOrGlobal('weekend_saturday_night')) !== 'false');
+                    setWeekendSundayDay((await getDeptOrGlobal('weekend_sunday_day')) !== 'false');
+                    setWeekendSundayNight((await getDeptOrGlobal('weekend_sunday_night')) !== 'false');
+                    setWeekendHolidayDay((await getDeptOrGlobal('weekend_holiday_day')) === 'true');
+                    setWeekendHolidayNight((await getDeptOrGlobal('weekend_holiday_night')) === 'true');
+                } catch { }
+                try {
+                    const itwTagVal = await (window as any).api.getSetting(`feature_itw_count_as_tag_${departmentName}`);
+                    setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
                 } catch { }
                 try {
                     const feat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${departmentName}`);
@@ -2238,7 +2256,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         else if (t.startsWith('itw_row_')) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
                         else if (/^nef(\d+)?_assist$/.test(t)) { const w = getNefAssistWeight(t); sumDrivenY += w; monthlyIst[mIdx] += w; isShift = true; }
 
-                        if (/^rtw\d+_tag_(1|2)$/.test(t)) tagCntY += 1;
+                        if (/^rtw\d+_tag_(1|2)$/.test(t) || (featureItwCountAsTag && t.startsWith('itw_row_'))) tagCntY += 1;
                         if (/^rtw\d+_nacht_(1|2)$/.test(t)) nachtCntY += 1;
 
                         if (isShift) {
@@ -2488,7 +2506,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         rtwVehicles, nefVehicles, rtwActivations, nefActivations, rtwVehiclePeriods, nefVehiclePeriods, department,
         deptPatternSeqs, hlfbPeriodsByPerson, hlfbPercentage, shiftTransfers, currentMonth, holidays,
         weekendFridayDay, weekendFridayNight, weekendSaturdayDay, weekendSaturdayNight, weekendSundayDay, weekendSundayNight,
-        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap, getNefAssistWeight]);
+        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureItwCountAsTag, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap, getNefAssistWeight]);
 
     // "Wer ist dran?" – Öffnet das Nachrücker-Modal für den gewählten Slot
     const handleOpenWhoIsNext = useCallback(async (slotId: string, dateStr: string, dayOfYear: number, vehicleName: string, currentValue: string, nefShiftMode?: 'tag' | 'nacht' | '24h') => {
@@ -4042,7 +4060,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const cumTarget = targetCumulativeMap?.[key] || 0;
                                         const cumDriven = drivenCumulativeMap?.[key] || 0;
                                         const cumDiff = cumTarget - cumDriven - carryover + remainingOldShifts;
-                                        const total = tn.tag + tn.nacht + nef + itw;
+                                        const total = tn.tag + tn.nacht + nef + (featureItwCountAsTag ? 0 : itw);
                                         const weekend = perPersonWeekendInYear[key] || 0;
 
                                         // Prüfe ob für diesen Monat eine Übernahme vorliegt
@@ -4188,7 +4206,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div className={styles.sidebarSub}></div>
                                             <Kontrollkasten
                                                 items={items}
-                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0)}
+                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) > 0)}
                                                 showWeekendShifts={showWeekendShifts}
                                                 showItw={itwEnabled}
                                                 availablePersonKeys={availablePersonKeys}
@@ -4608,7 +4626,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const cumDriven = drivenCumulativeMap?.[key] || 0;
                                         const cumDiff = cumTarget - cumDriven - carryover + remainingOldShifts;
                                         const weekend = perPersonWeekendInYear[key] || 0;
-                                        const total = tn.tag + tn.nacht + nef + itw;
+                                        const total = tn.tag + tn.nacht + nef + (featureItwCountAsTag ? 0 : itw);
                                         return {
                                             key,
                                             name: p.name,
@@ -4740,7 +4758,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div className={styles.sidebarSub}></div>
                                             <Kontrollkasten
                                                 items={items}
-                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0)}
+                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) > 0)}
                                                 showItw={itwEnabled}
                                                 highlightedPersonKey={highlightedPersonKey}
                                                 setHighlightedPersonKey={setHighlightedPersonKey}
