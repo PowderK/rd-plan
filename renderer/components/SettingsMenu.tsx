@@ -1993,8 +1993,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                   }}
                   style={{ padding: '4px 8px', fontSize: '1em', fontWeight: 600 }}
                 >
-                  {yearPlannings.map(yp => (
-                    <option key={yp.year} value={yp.year}>{yp.year}</option>
+                  {Array.from(new Set(yearPlannings.map(yp => yp.year))).sort((a, b) => a - b).map(y => (
+                    <option key={y} value={y}>{y}</option>
                   ))}
                 </select>
               </div>
