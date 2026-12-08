@@ -23,5 +23,14 @@ test-performance-db/
 performance-report-*.json
 comparison-*.html
 
-# Dienstplaene mit personenbezogenen Daten
+# Dienstplaene mit personenbezogenen Daten & Excel/Archive
 docs/2026/
+*.xlsx
+*.xlsm
+*.xls
+*.zip
+FRW5/
+FRW5 2/
+Mappe*.csv
+test-personal-import*
+test-settings-import*
