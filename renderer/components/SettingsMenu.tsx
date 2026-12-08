@@ -496,38 +496,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
         // console.error('Failed to load Rettungsdienst qualification type:', e);
       }
 
-      // Load show weekend shifts setting
-      try {
-        const sws = await (window as any).api.getSetting('show_weekend_shifts');
-        if (sws === 'true') setShowWeekendShifts(true);
-      } catch (e) {
-        // console.error('Failed to load show_weekend_shifts:', e);
-      }
-
-      // Load weekend definitions settings
-      try {
-        const frDay = await (window as any).api.getSetting('weekend_friday_day');
-        setWeekendFridayDay(frDay === 'true');
-        const frNight = await (window as any).api.getSetting('weekend_friday_night');
-        setWeekendFridayNight(frNight === 'true');
-        
-        const saDay = await (window as any).api.getSetting('weekend_saturday_day');
-        setWeekendSaturdayDay(saDay !== 'false');
-        const saNight = await (window as any).api.getSetting('weekend_saturday_night');
-        setWeekendSaturdayNight(saNight !== 'false');
-        
-        const suDay = await (window as any).api.getSetting('weekend_sunday_day');
-        setWeekendSundayDay(suDay !== 'false');
-        const suNight = await (window as any).api.getSetting('weekend_sunday_night');
-        setWeekendSundayNight(suNight !== 'false');
-        
-        const holDay = await (window as any).api.getSetting('weekend_holiday_day');
-        setWeekendHolidayDay(holDay === 'true');
-        const holNight = await (window as any).api.getSetting('weekend_holiday_night');
-        setWeekendHolidayNight(holNight === 'true');
-      } catch (e) {
-        // console.error('Failed to load weekend definitions settings:', e);
-      }
+      // Wochenend-Settings werden abteilungsabhängig im [selectedDepartment]-Effect geladen
 
       // Load ITW feature toggle (global) & rotation pattern
       try {
@@ -601,15 +570,15 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       await (window as any).api.setSetting('rettungsdienst_qualification_type', rettungsdienstQualificationType);
       // Anzahl RTW/NEF leitet sich aus den Einträgen ab – keine separaten Settings mehr
       // ITW wird im Fahrzeuge-Menü gesetzt
-      await (window as any).api.setSetting('show_weekend_shifts', showWeekendShifts ? 'true' : 'false');
-      await (window as any).api.setSetting('weekend_friday_day', weekendFridayDay ? 'true' : 'false');
-      await (window as any).api.setSetting('weekend_friday_night', weekendFridayNight ? 'true' : 'false');
-      await (window as any).api.setSetting('weekend_saturday_day', weekendSaturdayDay ? 'true' : 'false');
-      await (window as any).api.setSetting('weekend_saturday_night', weekendSaturdayNight ? 'true' : 'false');
-      await (window as any).api.setSetting('weekend_sunday_day', weekendSundayDay ? 'true' : 'false');
-      await (window as any).api.setSetting('weekend_sunday_night', weekendSundayNight ? 'true' : 'false');
-      await (window as any).api.setSetting('weekend_holiday_day', weekendHolidayDay ? 'true' : 'false');
-      await (window as any).api.setSetting('weekend_holiday_night', weekendHolidayNight ? 'true' : 'false');
+      await (window as any).api.setSetting(`show_weekend_shifts_${selectedDepartment}`, showWeekendShifts ? 'true' : 'false');
+      await (window as any).api.setSetting(`weekend_friday_day_${selectedDepartment}`, weekendFridayDay ? 'true' : 'false');
+      await (window as any).api.setSetting(`weekend_friday_night_${selectedDepartment}`, weekendFridayNight ? 'true' : 'false');
+      await (window as any).api.setSetting(`weekend_saturday_day_${selectedDepartment}`, weekendSaturdayDay ? 'true' : 'false');
+      await (window as any).api.setSetting(`weekend_saturday_night_${selectedDepartment}`, weekendSaturdayNight ? 'true' : 'false');
+      await (window as any).api.setSetting(`weekend_sunday_day_${selectedDepartment}`, weekendSundayDay ? 'true' : 'false');
+      await (window as any).api.setSetting(`weekend_sunday_night_${selectedDepartment}`, weekendSundayNight ? 'true' : 'false');
+      await (window as any).api.setSetting(`weekend_holiday_day_${selectedDepartment}`, weekendHolidayDay ? 'true' : 'false');
+      await (window as any).api.setSetting(`weekend_holiday_night_${selectedDepartment}`, weekendHolidayNight ? 'true' : 'false');
       // Feature toggles pro Abteilung speichern
       await (window as any).api.setSetting(`feature_year_carryover_${selectedDepartment}`, featureYearCarryover ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_old_rtw_shifts_${selectedDepartment}`, featureOldRtwShifts ? 'true' : 'false');
@@ -817,6 +786,23 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
           const globT = await (window as any).api.getSetting('feature_taucher');
           setFeatureTaucher(globT === null || globT === undefined ? true : (globT === 'true' || globT === true || globT === '1'));
         }
+      } catch { }
+      try {
+        const getDeptOrGlobal = async (key: string) => {
+          const deptVal = await (window as any).api.getSetting(`${key}_${selectedDepartment}`);
+          if (deptVal !== null && deptVal !== undefined) return deptVal;
+          return await (window as any).api.getSetting(key);
+        };
+        const sws = await getDeptOrGlobal('show_weekend_shifts');
+        setShowWeekendShifts(sws === 'true');
+        setWeekendFridayDay((await getDeptOrGlobal('weekend_friday_day')) === 'true');
+        setWeekendFridayNight((await getDeptOrGlobal('weekend_friday_night')) === 'true');
+        setWeekendSaturdayDay((await getDeptOrGlobal('weekend_saturday_day')) !== 'false');
+        setWeekendSaturdayNight((await getDeptOrGlobal('weekend_saturday_night')) !== 'false');
+        setWeekendSundayDay((await getDeptOrGlobal('weekend_sunday_day')) !== 'false');
+        setWeekendSundayNight((await getDeptOrGlobal('weekend_sunday_night')) !== 'false');
+        setWeekendHolidayDay((await getDeptOrGlobal('weekend_holiday_day')) === 'true');
+        setWeekendHolidayNight((await getDeptOrGlobal('weekend_holiday_night')) === 'true');
       } catch { }
       try {
         const itwTagFeat = await (window as any).api.getSetting(`feature_itw_count_as_tag_${selectedDepartment}`);

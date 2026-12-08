@@ -225,14 +225,19 @@ export async function calculateYearEndCarryovers(
     const itwCountAsTagVal = await api.getSetting?.(`feature_itw_count_as_tag_${departmentName}`);
     const featureItwCountAsTag = itwCountAsTagVal === 'true' || itwCountAsTagVal === true || itwCountAsTagVal === '1';
 
-    const frDay = await api.getSetting?.('weekend_friday_day') === 'true';
-    const frNight = await api.getSetting?.('weekend_friday_night') === 'true';
-    const saDay = await api.getSetting?.('weekend_saturday_day') !== 'false';
-    const saNight = await api.getSetting?.('weekend_saturday_night') !== 'false';
-    const suDay = await api.getSetting?.('weekend_sunday_day') !== 'false';
-    const suNight = await api.getSetting?.('weekend_sunday_night') !== 'false';
-    const holDay = await api.getSetting?.('weekend_holiday_day') === 'true';
-    const holNight = await api.getSetting?.('weekend_holiday_night') === 'true';
+    const getDeptOrGlobal = async (key: string) => {
+        const deptVal = await api.getSetting?.(`${key}_${departmentName}`);
+        if (deptVal !== null && deptVal !== undefined) return deptVal;
+        return await api.getSetting?.(key);
+    };
+    const frDay = await getDeptOrGlobal('weekend_friday_day') === 'true';
+    const frNight = await getDeptOrGlobal('weekend_friday_night') === 'true';
+    const saDay = await getDeptOrGlobal('weekend_saturday_day') !== 'false';
+    const saNight = await getDeptOrGlobal('weekend_saturday_night') !== 'false';
+    const suDay = await getDeptOrGlobal('weekend_sunday_day') !== 'false';
+    const suNight = await getDeptOrGlobal('weekend_sunday_night') !== 'false';
+    const holDay = await getDeptOrGlobal('weekend_holiday_day') === 'true';
+    const holNight = await getDeptOrGlobal('weekend_holiday_night') === 'true';
     const holidaysList = await api.getHolidaysForYear?.(prevYear) || [];
     const holidays = new Set<string>((holidaysList || []).map((h: any) => String(h.date)));
 

@@ -517,29 +517,21 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 }
             } catch { }
             try {
-                const sws = await (window as any).api.getSetting('show_weekend_shifts');
-                setShowWeekendShifts(sws === 'true');
-            } catch { }
-            try {
-                const frDay = await (window as any).api.getSetting('weekend_friday_day');
-                setWeekendFridayDay(frDay === 'true');
-                const frNight = await (window as any).api.getSetting('weekend_friday_night');
-                setWeekendFridayNight(frNight === 'true');
-                
-                const saDay = await (window as any).api.getSetting('weekend_saturday_day');
-                setWeekendSaturdayDay(saDay !== 'false');
-                const saNight = await (window as any).api.getSetting('weekend_saturday_night');
-                setWeekendSaturdayNight(saNight !== 'false');
-                
-                const suDay = await (window as any).api.getSetting('weekend_sunday_day');
-                setWeekendSundayDay(suDay !== 'false');
-                const suNight = await (window as any).api.getSetting('weekend_sunday_night');
-                setWeekendSundayNight(suNight !== 'false');
-
-                const holDay = await (window as any).api.getSetting('weekend_holiday_day');
-                setWeekendHolidayDay(holDay === 'true');
-                const holNight = await (window as any).api.getSetting('weekend_holiday_night');
-                setWeekendHolidayNight(holNight === 'true');
+                const dept = departmentName || '1. Abteilung';
+                const getDeptOrGlobal = async (key: string) => {
+                    const deptVal = await (window as any).api.getSetting(`${key}_${dept}`);
+                    if (deptVal !== null && deptVal !== undefined) return deptVal;
+                    return await (window as any).api.getSetting(key);
+                };
+                setShowWeekendShifts((await getDeptOrGlobal('show_weekend_shifts')) === 'true');
+                setWeekendFridayDay((await getDeptOrGlobal('weekend_friday_day')) === 'true');
+                setWeekendFridayNight((await getDeptOrGlobal('weekend_friday_night')) === 'true');
+                setWeekendSaturdayDay((await getDeptOrGlobal('weekend_saturday_day')) !== 'false');
+                setWeekendSaturdayNight((await getDeptOrGlobal('weekend_saturday_night')) !== 'false');
+                setWeekendSundayDay((await getDeptOrGlobal('weekend_sunday_day')) !== 'false');
+                setWeekendSundayNight((await getDeptOrGlobal('weekend_sunday_night')) !== 'false');
+                setWeekendHolidayDay((await getDeptOrGlobal('weekend_holiday_day')) === 'true');
+                setWeekendHolidayNight((await getDeptOrGlobal('weekend_holiday_night')) === 'true');
             } catch { }
             try { const r = await (window as any).api.getRtwVehicles?.(year); if (Array.isArray(r)) setRtwVehicles(r); } catch { }
             try { const n = await (window as any).api.getNefVehicles?.(year); if (Array.isArray(n)) setNefVehicles(n); } catch { }
