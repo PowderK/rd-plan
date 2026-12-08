@@ -17,7 +17,7 @@ export interface DatabaseConfig {
 
 export interface DatabaseAdapter {
   // Personnel
-  getPersonnel(includeInactive?: boolean, date?: string, department?: string): Promise<any[]>;
+  getPersonnel(includeInactive?: boolean, date?: string, department?: string, ignoreStartDate?: boolean): Promise<any[]>;
   getPersonById(id: number): Promise<any | null>;
   addPersonnel(person: any): Promise<any>;
   updatePersonnel(person: any): Promise<void>;
@@ -245,9 +245,9 @@ export interface DatabaseAdapter {
 class SQLiteAdapter implements DatabaseAdapter {
   constructor(private db: AsyncDB) { }
 
-  async getPersonnel(includeInactive?: boolean, date?: string, department?: string) {
+  async getPersonnel(includeInactive?: boolean, date?: string, department?: string, ignoreStartDate?: boolean) {
     const { getPersonnel } = await import('./database');
-    return getPersonnel(this.db, !!includeInactive, date, department);
+    return getPersonnel(this.db, !!includeInactive, date, department, !!ignoreStartDate);
   }
   async setPersonnelActive(id: number, active: boolean) {
     const { setPersonnelActive } = await import('./database');

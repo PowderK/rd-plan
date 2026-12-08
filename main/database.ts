@@ -1087,7 +1087,7 @@ export const deleteShift = async (db: AsyncDB, id: number) => {
     await db.run('DELETE FROM shifts WHERE id = ?', [id]);
 };
 
-export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false, date?: string, department?: string) => {
+export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false, date?: string, department?: string, ignoreStartDate: boolean = false) => {
     if (includeInactive && (!department || department === 'all')) {
         return await db.all('SELECT * FROM personnel ORDER BY sort ASC, id ASC');
     }
@@ -1106,10 +1106,14 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
                 );
                 if (hasDeptPeriods) {
                     const periods = await db.all(
-                        `SELECT department FROM personnel_department_periods 
-                         WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
-                         ORDER BY start_date DESC`,
-                        [p.id, currentDate, currentDate]
+                        ignoreStartDate
+                            ? `SELECT department FROM personnel_department_periods 
+                               WHERE person_id = ? AND (end_date IS NULL OR end_date >= ?) 
+                               ORDER BY start_date DESC`
+                            : `SELECT department FROM personnel_department_periods 
+                               WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
+                               ORDER BY start_date DESC`,
+                        ignoreStartDate ? [p.id, currentDate] : [p.id, currentDate, currentDate]
                     );
                     const matchesDept = (periods || []).some((per: any) =>
                         String(per.department || '').trim().toLowerCase() === 'all' ||
@@ -1171,10 +1175,14 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
             isActive = (p.active !== 0 && p.active !== false);
         } else {
             const isActiveInPeriod = await db.get(
-                `SELECT 1 FROM personnel_active_periods 
-                 WHERE personId = ? AND active = 1 
-                 AND startYM <= ? AND (endYM IS NULL OR endYM >= ?) LIMIT 1`,
-                [p.id, startLimit, endLimit]
+                ignoreStartDate
+                    ? `SELECT 1 FROM personnel_active_periods 
+                       WHERE personId = ? AND active = 1 
+                       AND (endYM IS NULL OR endYM >= ?) LIMIT 1`
+                    : `SELECT 1 FROM personnel_active_periods 
+                       WHERE personId = ? AND active = 1 
+                       AND startYM <= ? AND (endYM IS NULL OR endYM >= ?) LIMIT 1`,
+                ignoreStartDate ? [p.id, endLimit] : [p.id, startLimit, endLimit]
             );
             isActive = !!isActiveInPeriod;
         }
@@ -1208,10 +1216,14 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
 
             if (hasDeptPeriods) {
                 const periods = await db.all(
-                    `SELECT department FROM personnel_department_periods 
-                     WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
-                     ORDER BY start_date DESC`,
-                    [p.id, deptStartLimit, deptEndLimit]
+                    ignoreStartDate
+                        ? `SELECT department FROM personnel_department_periods 
+                           WHERE person_id = ? AND (end_date IS NULL OR end_date >= ?) 
+                           ORDER BY start_date DESC`
+                        : `SELECT department FROM personnel_department_periods 
+                           WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
+                           ORDER BY start_date DESC`,
+                    ignoreStartDate ? [p.id, deptEndLimit] : [p.id, deptStartLimit, deptEndLimit]
                 );
                 const matchesDept = (periods || []).some((per: any) =>
                     String(per.department || '').trim().toLowerCase() === 'all' ||
@@ -2822,7 +2834,7 @@ export const getUniqueDepartments = async (db: AsyncDB) => {
             SELECT department FROM personnel_department_periods
             UNION
             SELECT department FROM azubis
-        ) WHERE department IS NOT NULL AND department != ''
+        ) WHERE department IS NOT NULL AND department != '' AND LOWER(TRIM(department)) != 'all'
     `);
     return rows.map((r: any) => r.department);
 };

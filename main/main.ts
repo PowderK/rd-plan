@@ -752,7 +752,7 @@ ipcMain.handle('get-unique-departments', async () => {
     return await adapter.getUniqueDepartments();
 });
 
-ipcMain.handle('get-personnel-list', async (_event, includeInactive?: boolean, date?: string, department?: string) => {
+ipcMain.handle('get-personnel-list', async (_event, includeInactive?: boolean, date?: string, department?: string, ignoreStartDate?: boolean) => {
     const auth = getAuthService();
     const user = auth.getCurrentUser();
     const adapter = await ensureDatabaseAdapter();
@@ -762,7 +762,7 @@ ipcMain.handle('get-personnel-list', async (_event, includeInactive?: boolean, d
         targetDept = department;
     }
 
-    return await adapter.getPersonnel(!!includeInactive, date, targetDept);
+    return await adapter.getPersonnel(!!includeInactive, date, targetDept, !!ignoreStartDate);
 });
 
 ipcMain.handle('add-personnel', async (_event, person: any) => {
