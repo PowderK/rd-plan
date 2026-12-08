@@ -1,3 +1,13 @@
+## v1.7.0 (Build 1596) - 2026-12-08
+
+### Neu & Verbessert
+- **Abteilungsübergreifendes Personal (`all`)**: Unterstützung für abteilungsübergreifende Zuordnung in Personalzeiträumen (`addPerson`, `editPerson`, `getPersonnel`, `personPeriods`), ohne `'all'` im Abteilungs-Auswahldropdown anzuzeigen.
+- **Abteilungsspezifisches Wochenend-Tracking**: `show_weekend_shifts` und alle `weekend_*`-Definitionen werden pro Abteilung gespeichert und in `SettingsMenu`, `MonthTabs` (inkl. Live-Reload) und `carryoverCalculator` ausgewertet.
+- **ITW als Tag-Schicht je Abteilung**: Neue abteilungsspezifische Option, ITW-Dienste ausschließlich als Tag-Schicht zu werten.
+- **Personal-Zeitraumfilter**: Im Menü *Personal* (`PersonnelOverview`) greift die Filterung nun erst am Ende eines Zeitraums, sodass Kolleg:innen mit zukünftigem Eintrittsdatum (z. B. 01.01.2027) bereits vorab sichtbar und bearbeitbar sind.
+- **Automatische DB-Bereinigung**: Dubletten-Erkennung beim Start an der Personalnummer (H-Nummer) statt am Namen ausgerichtet.
+- **Abteilungs-Isolation & Versionsabgleich**: `availableYears` in `MonthTabs` und `ValuesPage` wird strikt nach aktueller Abteilung gefiltert (korrekte Anzeige der Spalte **Alt** in der 2. Abteilung); `BUILD_INFO.version` auf `1.7.0` synchronisiert.
+
 ## Build 1596 - 2026-12-08
 
 - automated build

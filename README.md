@@ -7,9 +7,16 @@
 RD-Plan ist eine Electron-Anwendung zur Planung von Rettungswagenschichten. Die Anwendung ermöglicht es Benutzern, Schichten zu verwalten, Personal zu organisieren und die Planung für verschiedene Monate zu visualisieren.
 
 ## Aktuelle Version
-**v1.6.4** - Intelligente Nachrücker-Suche bei RTW- und NEF-Ausfall („Wer ist dran?“-Funktion) mit 5-Dimensionen-Scoring, Berücksichtigung des persönlichen Soll-Ist-Saldos und Schutz vor Doppel-Nachtschichten, aufrufbar über die Menüleiste und konfigurierbar unter Features.
+**v1.7.0** - Vollständige Abteilungstrennung für neue Abteilungen & Features (abteilungsübergreifendes Personal, abteilungsspezifisches Wochenend-Tracking und ITW-Tag-Zählung, korrigierte Alt-Schichten- und Jahres-Filterung je Abteilung, H-Nummer-basierte DB-Bereinigung sowie verbesserter Personal-Zeitraumfilter).
 
 ## Funktionen
+
+### Mehrabteilungs-Isolation & Erweiterungen (v1.7.0+)
+- **Abteilungsübergreifendes Personal (`all`)**: Kolleginnen und Kollegen (z. B. LPAL) können in ihren Abteilungszeiträumen abteilungsübergreifend zugeordnet werden und stehen damit in jeder Abteilung zur Verfügung, ohne als eigene Abteilung im Haupt-Dropdown zu erscheinen.
+- **Abteilungsspezifisches Wochenend-Tracking**: Die Anzeige und Definition von Wochenend- und Feiertagsschichten (`show_weekend_shifts` sowie Tag-/Nacht-Regeln für Freitag, Samstag, Sonntag und Feiertag) werden pro Abteilung getrennt gespeichert und in Einteilung und Jahresübertrag berücksichtigt.
+- **Optionale ITW-Tag-Zählung je Abteilung**: Pro Abteilung konfigurierbar, ob ITW-Dienste nur als Tag-Schicht gezählt werden.
+- **Personal-Zeitraumfilter & DB-Bereinigung**: Im Menü *Personal* greift der Zeitraumfilter erst am Ende eines Zeitraums (zukünftige Eintritte bleiben sichtbar); die automatische DB-Bereinigung identifiziert Dubletten anhand der Personalnummer (H-Nummer).
+- **Saubere Jahres- & Altschichten-Trennung**: Planungsjahre und Altschichten-Überträge in Monatsansicht und Werte-Übersicht werden strikt pro Abteilung ausgewertet.
 
 ### Intelligente Nachrücker-Suche bei RTW- & NEF-Ausfall (v1.6.4+)
 - **Zentraler Schichtauswahl-Workflow**: Über den Menü-Button `🔍 Wer ist dran?` lässt sich für jedes Datum, jedes Rettungsfahrzeug (RTW und NEF) und jede Schichtart sofort der am besten geeignete Nachrücker aus den diensthabenden Wachkollegen (mit 'V') ermitteln.
