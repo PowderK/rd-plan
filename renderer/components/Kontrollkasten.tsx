@@ -299,17 +299,19 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                         : [];
                       const monthlyLine = monthlyParts.length > 0 ? `\nAbgebaut in Monaten: ${monthlyParts.join(', ')}` : '';
                       return `${it.name}: Alte RTW-Schichten aus Altsystem: ${it.oldRtwProgress.initialTotal} (${it.oldRtwProgress.initialTag} Tag, ${it.oldRtwProgress.initialNacht} Nacht)\n` +
-                        `Bereits abgeleistet: ${it.oldRtwProgress.completedTotal} (${it.oldRtwProgress.completedTag} Tag, ${it.oldRtwProgress.completedNacht} Nacht)\n` +
-                        `Noch offen: ${it.oldRtwProgress.remainingTotal} (${it.oldRtwProgress.remainingTag} Tag, ${it.oldRtwProgress.remainingNacht} Nacht)\n` +
-                        `Auf Jahressoll addiert: +${it.oldRtwProgress.addedToSoll} Schichten${monthlyLine}`;
+                        (it.oldRtwProgress.initialTotal < 0
+                          ? `Guthaben (vom Jahressoll abgezogen): ${it.oldRtwProgress.addedToSoll} Schichten`
+                          : `Bereits abgeleistet: ${it.oldRtwProgress.completedTotal} (${it.oldRtwProgress.completedTag} Tag, ${it.oldRtwProgress.completedNacht} Nacht)\n` +
+                            `Noch offen: ${it.oldRtwProgress.remainingTotal} (${it.oldRtwProgress.remainingTag} Tag, ${it.oldRtwProgress.remainingNacht} Nacht)\n` +
+                            `Auf Jahressoll addiert: +${it.oldRtwProgress.addedToSoll} Schichten${monthlyLine}`);
                     })()}
                     style={{
                       textAlign: 'center',
                       fontSize: 11,
                       borderRight: '1px solid var(--line)',
                       paddingRight: 4,
-                      color: it.oldRtwProgress && it.oldRtwProgress.remainingTotal === 0 && it.oldRtwProgress.initialTotal > 0 ? '#16a34a' : '#666',
-                      fontWeight: it.oldRtwProgress && it.oldRtwProgress.remainingTotal === 0 && it.oldRtwProgress.initialTotal > 0 ? 700 : undefined,
+                      color: it.oldRtwProgress && (it.oldRtwProgress.initialTotal < 0 || (it.oldRtwProgress.remainingTotal === 0 && it.oldRtwProgress.initialTotal > 0)) ? '#16a34a' : '#666',
+                      fontWeight: it.oldRtwProgress && (it.oldRtwProgress.initialTotal < 0 || (it.oldRtwProgress.remainingTotal === 0 && it.oldRtwProgress.initialTotal > 0)) ? 700 : undefined,
                       cursor: 'help'
                     }}
                   >
@@ -324,7 +326,7 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                     title={(() => {
                       if (typeof it.rest !== 'number') return `${it.name} Jahressaldo: –`;
                       const oldTotal = it.oldRtwProgress ? it.oldRtwProgress.initialTotal : (it.oldRtwShifts || 0);
-                      const oldSollStr = oldTotal > 0 ? ` + ${oldTotal} Altschichten = ${it.effectiveYearSoll}` : '';
+                      const oldSollStr = oldTotal > 0 ? ` + ${oldTotal} Altschichten = ${it.effectiveYearSoll}` : oldTotal < 0 ? ` - ${Math.abs(oldTotal)} Altschichten-Guthaben = ${it.effectiveYearSoll}` : '';
                       const carryoverStr = it.carryover ? ` | Übertrag Vorjahr: ${it.carryover > 0 ? `+${it.carryover}` : it.carryover}` : '';
                       return `${it.name} Jahressaldo (Gesamt): ${it.rest > 0 ? `+${it.rest}` : it.rest} Schichten\n` +
                         `(Geleistet: ${it.drivenYear ?? it.total ?? 0} | Jahressoll: ${it.baseYearSoll ?? '–'}${oldSollStr}${carryoverStr})`;
