@@ -220,6 +220,7 @@ const DepartmentPeriodForm: React.FC<{
             <option value="1. Abteilung">1. Abteilung</option>
             <option value="2. Abteilung">2. Abteilung</option>
             <option value="3. Abteilung">3. Abteilung</option>
+            <option value="all">Abteilungsübergreifend (Alle Abteilungen)</option>
           </select>
         </div>
         <div style={{ marginBottom: '16px' }}>
@@ -575,7 +576,7 @@ const AddPerson: React.FC = () => {
             {departmentPeriods.map((dp, i) => (
               <div key={i} style={{ padding: '12px', borderBottom: i < departmentPeriods.length - 1 ? '1px solid #eee' : 'none', display: 'flex', justifyContent: 'space-between' }}>
                 <div>
-                  <div style={{ fontWeight: 500 }}>{dp.department}</div>
+                  <div style={{ fontWeight: 500 }}>{dp.department === 'all' ? 'Abteilungsübergreifend (Alle Abteilungen)' : dp.department}</div>
                   <div style={{ fontSize: '13px', color: '#666' }}>{dp.startDate} bis {dp.endDate || 'Laufend'}</div>
                 </div>
                 <button type="button" onClick={() => setDepartmentPeriods(departmentPeriods.filter((_, idx) => idx !== i))} style={{ background: '#dc3545', color: 'white', border: 'none', padding: '4px 8px', borderRadius: '3px', fontSize: '12px' }}>Löschen</button>

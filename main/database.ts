@@ -1105,15 +1105,20 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
                     [p.id]
                 );
                 if (hasDeptPeriods) {
-                    const period = await db.get(
+                    const periods = await db.all(
                         `SELECT department FROM personnel_department_periods 
                          WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
-                         ORDER BY start_date DESC LIMIT 1`,
+                         ORDER BY start_date DESC`,
                         [p.id, currentDate, currentDate]
                     );
-                    if (!period || normalizeDepartment(period.department) !== normalizeDepartment(department)) continue;
+                    const matchesDept = (periods || []).some((per: any) =>
+                        String(per.department || '').trim().toLowerCase() === 'all' ||
+                        normalizeDepartment(per.department) === normalizeDepartment(department)
+                    );
+                    if (!matchesDept) continue;
                 } else {
-                    if (normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) continue;
+                    const rawDept = String(p.department || '1. Abteilung').trim().toLowerCase();
+                    if (rawDept !== 'all' && normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) continue;
                 }
             }
             
@@ -1202,17 +1207,22 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
             );
 
             if (hasDeptPeriods) {
-                const period = await db.get(
+                const periods = await db.all(
                     `SELECT department FROM personnel_department_periods 
                      WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
-                     ORDER BY start_date DESC LIMIT 1`,
+                     ORDER BY start_date DESC`,
                     [p.id, deptStartLimit, deptEndLimit]
                 );
-                if (!period || normalizeDepartment(period.department) !== normalizeDepartment(department)) {
+                const matchesDept = (periods || []).some((per: any) =>
+                    String(per.department || '').trim().toLowerCase() === 'all' ||
+                    normalizeDepartment(per.department) === normalizeDepartment(department)
+                );
+                if (!matchesDept) {
                     continue;
                 }
             } else {
-                if (normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) {
+                const rawDept = String(p.department || '1. Abteilung').trim().toLowerCase();
+                if (rawDept !== 'all' && normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) {
                     continue;
                 }
             }
