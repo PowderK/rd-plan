@@ -449,9 +449,20 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
         return hasRd;
       });
 
-      console.log('[DutyRoster Initial] Personnel before filter:', list?.length || 0, '| after filter:', filteredPersonnel?.length || 0);
+      // UI-Safeguard: doppelte aktive Datensätze mit identischem Namen+Vornamen nicht doppelt rendern
+      const seenNames = new Set<string>();
+      const uniqueFilteredPersonnel = (filteredPersonnel || []).filter((p: any) => {
+        const key = `${String(p.name || '').trim().toLowerCase()}|${String(p.vorname || '').trim().toLowerCase()}`;
+        if (!p.vorname || !seenNames.has(key)) {
+          if (p.vorname) seenNames.add(key);
+          return true;
+        }
+        return false;
+      });
+
+      console.log('[DutyRoster Initial] Personnel before filter:', list?.length || 0, '| after filter:', uniqueFilteredPersonnel?.length || 0);
       setTaucherPersonIds(taucherSet);
-      setPersonnel(filteredPersonnel || []);
+      setPersonnel(uniqueFilteredPersonnel);
       setAzubis(Array.isArray(azubiList) ? azubiList : []);
       setAzubiPeriods(Array.isArray(allPeriods) ? allPeriods : []);
 
