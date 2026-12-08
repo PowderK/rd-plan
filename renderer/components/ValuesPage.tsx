@@ -133,7 +133,7 @@ function usePersonnel(year: number, departmentName?: string) {
           if (lpalPeriods.length > 0) lpalMonthly[m] = qualApplies(lpalPeriods, ym);
           if (isTaucherEnabled && taucherPeriods.length > 0) taucherMonthly[m] = qualApplies(taucherPeriods, ym);
           let rdActive = rdPeriods.length > 0 ? qualApplies(rdPeriods, ym) : false;
-          if (isAutoUe50Enabled && p.birthDate && !ue50Monthly[m] && isMonthAfterFiftiethBirthday(p.birthDate, ym)) {
+          if (isAutoUe50Enabled && p.birthDate && !ue50Monthly[m] && !lpalMonthly[m] && isMonthAfterFiftiethBirthday(p.birthDate, ym)) {
             rdActive = false;
           }
           rettungsdienstMonthly[m] = rdActive;

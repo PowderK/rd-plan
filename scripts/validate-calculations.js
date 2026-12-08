@@ -129,8 +129,8 @@ async function main() {
         // Prüfe Abteilungszuordnung
         const pDeptPeriods = deptMap[p.id] || [];
         const isDeptMember = pDeptPeriods.length === 0
-            ? (p.department === normDeptName || p.department === String(targetDeptId))
-            : pDeptPeriods.some(dp => (dp.department === normDeptName || dp.department === String(targetDeptId)));
+            ? (p.department === normDeptName || p.department === String(targetDeptId) || String(p.department || '').trim().toLowerCase() === 'all')
+            : pDeptPeriods.some(dp => (dp.department === normDeptName || dp.department === String(targetDeptId) || String(dp.department || '').trim().toLowerCase() === 'all'));
         if (!isDeptMember) return false;
 
         // Prüfe Rettungsdienst-Qualifikation
