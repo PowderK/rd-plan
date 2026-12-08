@@ -832,6 +832,23 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     if (Array.isArray(dutyR)) setItwDutyRoster(dutyR);
                 } catch { }
                 try {
+                    const dept = departmentName || '1. Abteilung';
+                    const getDeptOrGlobal = async (key: string) => {
+                        const deptVal = await (window as any).api.getSetting(`${key}_${dept}`);
+                        if (deptVal !== null && deptVal !== undefined) return deptVal;
+                        return await (window as any).api.getSetting(key);
+                    };
+                    setShowWeekendShifts((await getDeptOrGlobal('show_weekend_shifts')) === 'true');
+                    setWeekendFridayDay((await getDeptOrGlobal('weekend_friday_day')) === 'true');
+                    setWeekendFridayNight((await getDeptOrGlobal('weekend_friday_night')) === 'true');
+                    setWeekendSaturdayDay((await getDeptOrGlobal('weekend_saturday_day')) !== 'false');
+                    setWeekendSaturdayNight((await getDeptOrGlobal('weekend_saturday_night')) !== 'false');
+                    setWeekendSundayDay((await getDeptOrGlobal('weekend_sunday_day')) !== 'false');
+                    setWeekendSundayNight((await getDeptOrGlobal('weekend_sunday_night')) !== 'false');
+                    setWeekendHolidayDay((await getDeptOrGlobal('weekend_holiday_day')) === 'true');
+                    setWeekendHolidayNight((await getDeptOrGlobal('weekend_holiday_night')) === 'true');
+                } catch { }
+                try {
                     const itwTagVal = await (window as any).api.getSetting(`feature_itw_count_as_tag_${departmentName}`);
                     setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
                 } catch { }

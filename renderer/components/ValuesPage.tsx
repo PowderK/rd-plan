@@ -529,7 +529,12 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
       let mergedYears = [year];
       try {
         const plannings = await api.getAllYearPlannings?.();
-        const yrs = Array.isArray(plannings) ? plannings.map((p: any) => Number(p.year)).filter((y: number) => Number.isFinite(y)) : [];
+        const yrs = Array.isArray(plannings)
+          ? plannings
+              .filter((p: any) => (p.department || '1. Abteilung') === dept)
+              .map((p: any) => Number(p.year))
+              .filter((y: number) => Number.isFinite(y))
+          : [];
         mergedYears = Array.from(new Set([year, ...yrs])).sort((a, b) => b - a);
         if (!cancelled) setAvailableYears(mergedYears);
       } catch { }
