@@ -459,7 +459,15 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
       try {
         const plannings = await (window as any).api.getYearPlannings?.();
         if (plannings && Array.isArray(plannings)) {
-          setYearPlannings(plannings.map((p: any) => ({ year: Number(p.year), filePath: String(p.filePath) })));
+          const uniqueByYear = new Map<number, { year: number; filePath: string }>();
+          for (const p of plannings) {
+            const y = Number(p.year);
+            const existing = uniqueByYear.get(y);
+            if (!existing || (departmentName && p.department === departmentName)) {
+              uniqueByYear.set(y, { year: y, filePath: String(p.filePath || '') });
+            }
+          }
+          setYearPlannings(Array.from(uniqueByYear.values()).sort((a, b) => a.year - b.year));
         } else {
           setYearPlannings([]);
         }
