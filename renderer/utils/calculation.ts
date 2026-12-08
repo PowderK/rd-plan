@@ -666,7 +666,7 @@ export function calcOldRtwShiftProgress(
     initialNacht = oldDiff < 0 ? Math.abs(oldDiff) : 0;
 
     // Gesamtzahl Altschichten und Tag/Nacht-Überhang sind unabhängig voneinander.
-    if (initialTotal <= 0 && initialTag <= 0 && initialNacht <= 0) {
+    if (initialTotal === 0 && initialTag <= 0 && initialNacht <= 0) {
         return {
             initialTag: 0,
             initialNacht: 0,
@@ -681,13 +681,14 @@ export function calcOldRtwShiftProgress(
         };
     }
 
+    const isCredit = initialTotal < 0;
     const totalDriven = chronologicalDrivenShifts.length;
     const effectiveBaseSoll = Math.max(0, baseYearSoll - carryoverShifts);
-    let completedTotal = Math.min(initialTotal, Math.max(0, carryoverShifts - baseYearSoll));
+    let completedTotal = isCredit ? initialTotal : Math.min(initialTotal, Math.max(0, carryoverShifts - baseYearSoll));
     let completedTag = 0;
     let completedNacht = 0;
 
-    if (totalDriven <= effectiveBaseSoll && completedTotal === 0) {
+    if (!isCredit && totalDriven <= effectiveBaseSoll && completedTotal === 0) {
         return {
             initialTag,
             initialNacht,
@@ -732,7 +733,7 @@ export function calcOldRtwShiftProgress(
 
     const remainingTag = Math.max(0, initialTag - completedTag);
     const remainingNacht = Math.max(0, initialNacht - completedNacht);
-    const remainingTotal = Math.max(0, initialTotal - completedTotal);
+    const remainingTotal = isCredit ? 0 : Math.max(0, initialTotal - completedTotal);
 
     return {
         initialTag,
@@ -757,14 +758,17 @@ export interface MonthlyOldRtwShiftProgress extends OldRtwShiftProgress {
  * Beispiel: 10 Schichten auf 3 Jahre -> Jahr 0: 4, Jahr 1: 3, Jahr 2: 3.
  */
 export function getOldRtwAnnualShare(total: number, years: number, yearIndex: number): number {
-    const t = Math.max(0, Math.round(Number(total) || 0));
+    const rounded = Math.round(Number(total) || 0);
+    const sign = rounded < 0 ? -1 : 1;
+    const t = Math.abs(rounded);
     const y = Math.max(1, Math.round(Number(years) || 1));
     if (t <= 0) return 0;
-    if (y === 1) return yearIndex === 0 ? t : 0;
+    if (y === 1) return yearIndex === 0 ? rounded : 0;
     if (yearIndex < 0 || yearIndex >= y) return 0;
     const base = Math.floor(t / y);
     const rem = t % y;
-    return base + (yearIndex < rem ? 1 : 0);
+    const share = sign * (base + (yearIndex < rem ? 1 : 0));
+    return share === 0 ? 0 : share;
 }
 
 /**
@@ -842,7 +846,7 @@ export function calcMonthlyOldRtwShiftProgress(
 
     const completedByMonth = Array(12).fill(0);
 
-    if (initialTotal <= 0 && initialTag <= 0 && initialNacht <= 0) {
+    if (initialTotal === 0 && initialTag <= 0 && initialNacht <= 0) {
         return {
             initialTag: 0,
             initialNacht: 0,
@@ -858,6 +862,7 @@ export function calcMonthlyOldRtwShiftProgress(
         };
     }
 
+    const isCredit = initialTotal < 0;
     let runningSurplus = carryoverShifts;
     const surplusByMonth: number[] = Array(12).fill(runningSurplus);
     const activeMonths: boolean[] = Array(12).fill(false);
@@ -872,18 +877,20 @@ export function calcMonthlyOldRtwShiftProgress(
         surplusByMonth[m] = runningSurplus;
     }
 
-    const completedTotal = Math.min(initialTotal, Math.max(0, runningSurplus));
+    const completedTotal = isCredit ? initialTotal : Math.min(initialTotal, Math.max(0, runningSurplus));
 
-    let creditedSoFar = Math.min(completedTotal, Math.max(0, carryoverShifts));
-    for (let m = 0; m < 12; m++) {
-        if (!activeMonths[m]) continue;
-        const targetByM = Math.min(completedTotal, Math.max(creditedSoFar, surplusByMonth[m]));
-        const delta = targetByM - creditedSoFar;
-        if (delta > 0) {
-            completedByMonth[m] = delta;
-            creditedSoFar = targetByM;
+    if (!isCredit) {
+        let creditedSoFar = Math.min(completedTotal, Math.max(0, carryoverShifts));
+        for (let m = 0; m < 12; m++) {
+            if (!activeMonths[m]) continue;
+            const targetByM = Math.min(completedTotal, Math.max(creditedSoFar, surplusByMonth[m]));
+            const delta = targetByM - creditedSoFar;
+            if (delta > 0) {
+                completedByMonth[m] = delta;
+                creditedSoFar = targetByM;
+            }
+            if (creditedSoFar >= completedTotal) break;
         }
-        if (creditedSoFar >= completedTotal) break;
     }
 
     let completedTag = 0;
@@ -923,7 +930,7 @@ export function calcMonthlyOldRtwShiftProgress(
         completedTotal,
         remainingTag: Math.max(0, initialTag - completedTag),
         remainingNacht: Math.max(0, initialNacht - completedNacht),
-        remainingTotal: Math.max(0, initialTotal - completedTotal),
+        remainingTotal: isCredit ? 0 : Math.max(0, initialTotal - completedTotal),
         addedToSoll: completedTotal,
         completedByMonth
     };

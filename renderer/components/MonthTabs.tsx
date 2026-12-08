@@ -4054,7 +4054,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const ue50 = (p as any).ue50Monthly ? !!(p as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[p.id]?.[currentMonth];
                                         const lpal = (p as any).lpalMonthly ? !!(p as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[p.id]?.[currentMonth];
                                         const taucher = featureTaucher ? ((p as any).taucherMonthly ? !!(p as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[p.id]?.[currentMonth]) : false;
-                                        const oldRtwShifts = oldRtwProg ? oldRtwProg.remainingTotal : (effectiveOldInitialMap[key] ?? 0);
+                                        const oldRtwShifts = oldRtwProg ? (oldRtwProg.initialTotal < 0 ? oldRtwProg.initialTotal : oldRtwProg.remainingTotal) : (effectiveOldInitialMap[key] ?? 0);
                                         const remainingOldShifts = (featureOldRtwCalc && featureYearCarryover && !ue50 && !lpal) ? oldRtwShifts : 0;
                                         // Kumulative Differenz bis aktuellen Monat inkl. Altschichten-Nachholbedarf
                                         const cumTarget = targetCumulativeMap?.[key] || 0;
@@ -4206,7 +4206,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div className={styles.sidebarSub}></div>
                                             <Kontrollkasten
                                                 items={items}
-                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) > 0)}
+                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) !== 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) !== 0)}
                                                 showWeekendShifts={showWeekendShifts}
                                                 showItw={itwEnabled}
                                                 availablePersonKeys={availablePersonKeys}
@@ -4619,7 +4619,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         const ue50 = (p as any).ue50Monthly ? !!(p as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[p.id]?.[currentMonth];
                                         const lpal = (p as any).lpalMonthly ? !!(p as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[p.id]?.[currentMonth];
                                         const taucher = featureTaucher ? ((p as any).taucherMonthly ? !!(p as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[p.id]?.[currentMonth]) : false;
-                                        const oldRtwShifts = oldRtwProg ? oldRtwProg.remainingTotal : (effectiveOldInitialMap[key] ?? 0);
+                                        const oldRtwShifts = oldRtwProg ? (oldRtwProg.initialTotal < 0 ? oldRtwProg.initialTotal : oldRtwProg.remainingTotal) : (effectiveOldInitialMap[key] ?? 0);
                                         const remainingOldShifts = (featureOldRtwCalc && featureYearCarryover && !ue50 && !lpal) ? oldRtwShifts : 0;
                                         // Kumulative Differenz bis aktuellen Monat inkl. Altschichten-Nachholbedarf
                                         const cumTarget = targetCumulativeMap?.[key] || 0;
@@ -4758,7 +4758,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div className={styles.sidebarSub}></div>
                                             <Kontrollkasten
                                                 items={items}
-                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) > 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) > 0)}
+                                                showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) !== 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) !== 0)}
                                                 showItw={itwEnabled}
                                                 highlightedPersonKey={highlightedPersonKey}
                                                 setHighlightedPersonKey={setHighlightedPersonKey}
