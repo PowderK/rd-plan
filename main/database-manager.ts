@@ -1814,6 +1814,9 @@ export class DatabaseManager {
       await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_nacht INTEGER DEFAULT 0");
     }
 
+    const { cleanupDuplicatePersonnel } = await import('./database');
+    await cleanupDuplicatePersonnel(db);
+
     // Migration: add 'birthDate' to personnel if missing
     if (!personnelCols.some((c: any) => c.name === 'birthDate')) {
       console.log('[DatabaseManager] Adding birthDate to personnel');
