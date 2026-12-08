@@ -1,3 +1,7 @@
+## Build 1597 - 2026-12-08
+
+- automated build
+
 ## v1.7.0 (Build 1596) - 2026-12-08
 
 ### Neu & Verbessert
