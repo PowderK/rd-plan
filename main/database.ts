@@ -133,6 +133,7 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
     try {
         raw.pragma('journal_mode = WAL');
         raw.pragma('synchronous = NORMAL'); // Weniger I/O, aber sicher genug
+        raw.pragma('busy_timeout = 5000'); // Wartezeit bei parallelem Zugriff ueber SMB
         raw.pragma('cache_size = -64000'); // 64MB Cache
         raw.pragma('temp_store = MEMORY'); // Temp-Tabellen im RAM
     } catch (e) {
@@ -1092,153 +1093,113 @@ export const getPersonnel = async (db: AsyncDB, includeInactive: boolean = false
         return await db.all('SELECT * FROM personnel ORDER BY sort ASC, id ASC');
     }
 
+    function COALESCE(val: any, def: any) {
+        return (val === null || val === undefined) ? def : val;
+    }
+
+    const needsDeptFilter = !!(department && department !== 'all');
+    const deptPeriodsByPerson = new Map<number, any[]>();
+    if (needsDeptFilter) {
+        const allDeptPeriods = await db.all(
+            'SELECT person_id, department, start_date, end_date FROM personnel_department_periods ORDER BY start_date DESC'
+        );
+        for (const row of allDeptPeriods || []) {
+            const pid = Number(row.person_id);
+            let arr = deptPeriodsByPerson.get(pid);
+            if (!arr) {
+                arr = [];
+                deptPeriodsByPerson.set(pid, arr);
+            }
+            arr.push(row);
+        }
+    }
+
+    const matchesDepartment = (p: any, startLimit: string, endLimit: string): boolean => {
+        if (!needsDeptFilter || !department) return true;
+        const periods = deptPeriodsByPerson.get(Number(p.id));
+        if (periods && periods.length > 0) {
+            return periods.some((per: any) =>
+                (ignoreStartDate || per.start_date <= startLimit) &&
+                (!per.end_date || per.end_date >= endLimit) &&
+                (String(per.department || '').trim().toLowerCase() === 'all' ||
+                    normalizeDepartment(per.department) === normalizeDepartment(department))
+            );
+        }
+        const rawDept = String(p.department || '1. Abteilung').trim().toLowerCase();
+        return rawDept === 'all' || normalizeDepartment(p.department || '1. Abteilung') === normalizeDepartment(department);
+    };
+
     // If no date is provided, use legacy behavior (active flag only)
     if (!date) {
         const list = await db.all('SELECT * FROM personnel ORDER BY sort ASC, id ASC');
         const currentDate = new Date().toISOString().slice(0, 10);
         const result = [];
         for (const p of list) {
-            // Check department
-            if (department && department !== 'all') {
-                const hasDeptPeriods = await db.get(
-                    'SELECT 1 FROM personnel_department_periods WHERE person_id = ? LIMIT 1',
-                    [p.id]
-                );
-                if (hasDeptPeriods) {
-                    const periods = await db.all(
-                        ignoreStartDate
-                            ? `SELECT department FROM personnel_department_periods 
-                               WHERE person_id = ? AND (end_date IS NULL OR end_date >= ?) 
-                               ORDER BY start_date DESC`
-                            : `SELECT department FROM personnel_department_periods 
-                               WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
-                               ORDER BY start_date DESC`,
-                        ignoreStartDate ? [p.id, currentDate] : [p.id, currentDate, currentDate]
-                    );
-                    const matchesDept = (periods || []).some((per: any) =>
-                        String(per.department || '').trim().toLowerCase() === 'all' ||
-                        normalizeDepartment(per.department) === normalizeDepartment(department)
-                    );
-                    if (!matchesDept) continue;
-                } else {
-                    const rawDept = String(p.department || '1. Abteilung').trim().toLowerCase();
-                    if (rawDept !== 'all' && normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) continue;
-                }
-            }
-            
-            // Check active (unless including inactive)
+            if (!matchesDepartment(p, currentDate, currentDate)) continue;
             if (!includeInactive && COALESCE(p.active, 1) === 0) continue;
-            
             result.push(p);
         }
         return result;
     }
 
-    function COALESCE(val: any, def: any) {
-        return (val === null || val === undefined) ? def : val;
-    }
-
     // Safety check for date
     if (!date || typeof date !== 'string') {
-        // Fallback to current year if no date provided
         date = new Date().getFullYear().toString();
     }
 
-    // If date is provided, we need to check periods.
-    // We fetch ALL personnel first, because someone might be active=0 but have a valid period.
+    // If date is provided, check active_periods and department_periods in bulk (avoids N+1 SMB roundtrips).
     const allPersonnel = await db.all('SELECT * FROM personnel ORDER BY sort ASC, id ASC');
+    const allActivePeriods = await db.all('SELECT personId, active, startYM, endYM FROM personnel_active_periods');
+    const activePeriodsByPerson = new Map<number, any[]>();
+    for (const row of allActivePeriods || []) {
+        const pid = Number(row.personId);
+        let arr = activePeriodsByPerson.get(pid);
+        if (!arr) {
+            arr = [];
+            activePeriodsByPerson.set(pid, arr);
+        }
+        arr.push(row);
+    }
 
     let startLimit: string;
     let endLimit: string;
+    let deptStartLimit: string;
+    let deptEndLimit: string;
 
     if (date.length === 4) {
-        // Year mode: Active at any point in the year
-        // Period starts before or in Dec of that year AND ends after or in Jan of that year
         startLimit = `${date}-12`;
         endLimit = `${date}-01`;
+        deptStartLimit = `${date}-12-31`;
+        deptEndLimit = `${date}-01-01`;
     } else {
-        // Month/Date mode
         const ym = date.substring(0, 7);
         startLimit = ym;
         endLimit = ym;
+        const parts = date.split('-');
+        const y = parseInt(parts[0]);
+        const m = parseInt(parts[1]);
+        const lastDay = new Date(y, m, 0).getDate();
+        deptStartLimit = `${ym}-${String(lastDay).padStart(2, '0')}`;
+        deptEndLimit = `${ym}-01`;
     }
 
     const result = [];
 
     for (const p of allPersonnel) {
-        // 1. Check active status
-        // Check if this person has ANY periods
-        const hasPeriods = await db.get('SELECT 1 FROM personnel_active_periods WHERE personId = ? LIMIT 1', [p.id]);
-
+        const activePeriods = activePeriodsByPerson.get(Number(p.id));
         let isActive = false;
-        if (!hasPeriods) {
+        if (!activePeriods || activePeriods.length === 0) {
             isActive = (p.active !== 0 && p.active !== false);
         } else {
-            const isActiveInPeriod = await db.get(
-                ignoreStartDate
-                    ? `SELECT 1 FROM personnel_active_periods 
-                       WHERE personId = ? AND active = 1 
-                       AND (endYM IS NULL OR endYM >= ?) LIMIT 1`
-                    : `SELECT 1 FROM personnel_active_periods 
-                       WHERE personId = ? AND active = 1 
-                       AND startYM <= ? AND (endYM IS NULL OR endYM >= ?) LIMIT 1`,
-                ignoreStartDate ? [p.id, endLimit] : [p.id, startLimit, endLimit]
+            isActive = activePeriods.some((per: any) =>
+                (per.active === 1 || per.active === true) &&
+                (ignoreStartDate || per.startYM <= startLimit) &&
+                (!per.endYM || per.endYM >= endLimit)
             );
-            isActive = !!isActiveInPeriod;
         }
 
         if (!isActive && !includeInactive) continue;
-
-        // 2. Check department if provided
-        if (department && department !== 'all') {
-            let deptStartLimit: string;
-            let deptEndLimit: string;
-
-            if (date.length === 4) {
-                // Year mode: Active in department at any point in the year
-                deptStartLimit = `${date}-12-31`;
-                deptEndLimit = `${date}-01-01`;
-            } else {
-                // Month mode (YYYY-MM or YYYY-MM-DD)
-                const parts = date.split('-');
-                const y = parseInt(parts[0]);
-                const m = parseInt(parts[1]);
-                const ym = `${y}-${String(m).padStart(2, '0')}`;
-                const lastDay = new Date(y, m, 0).getDate();
-                deptStartLimit = `${ym}-${String(lastDay).padStart(2, '0')}`;
-                deptEndLimit = `${ym}-01`;
-            }
-
-            const hasDeptPeriods = await db.get(
-                'SELECT 1 FROM personnel_department_periods WHERE person_id = ? LIMIT 1',
-                [p.id]
-            );
-
-            if (hasDeptPeriods) {
-                const periods = await db.all(
-                    ignoreStartDate
-                        ? `SELECT department FROM personnel_department_periods 
-                           WHERE person_id = ? AND (end_date IS NULL OR end_date >= ?) 
-                           ORDER BY start_date DESC`
-                        : `SELECT department FROM personnel_department_periods 
-                           WHERE person_id = ? AND start_date <= ? AND (end_date IS NULL OR end_date >= ?) 
-                           ORDER BY start_date DESC`,
-                    ignoreStartDate ? [p.id, deptEndLimit] : [p.id, deptStartLimit, deptEndLimit]
-                );
-                const matchesDept = (periods || []).some((per: any) =>
-                    String(per.department || '').trim().toLowerCase() === 'all' ||
-                    normalizeDepartment(per.department) === normalizeDepartment(department)
-                );
-                if (!matchesDept) {
-                    continue;
-                }
-            } else {
-                const rawDept = String(p.department || '1. Abteilung').trim().toLowerCase();
-                if (rawDept !== 'all' && normalizeDepartment(p.department || '1. Abteilung') !== normalizeDepartment(department)) {
-                    continue;
-                }
-            }
-        }
+        if (!matchesDepartment(p, deptStartLimit, deptEndLimit)) continue;
 
         result.push(p);
     }
@@ -1335,9 +1296,22 @@ export const updatePersonnelOrder = async (db: AsyncDB, order: number[]) => {
     }
 };
 
+const SETTINGS_CACHE_TTL_MS = 3000;
+const settingsCacheByDb = new WeakMap<AsyncDB, { map: Map<string, string>; ts: number }>();
+
 export const getSetting = async (db: AsyncDB, key: string) => {
-    const row = await db.get('SELECT value FROM settings WHERE key = ?', [key]);
-    return row ? row.value : null;
+    const now = Date.now();
+    let entry = settingsCacheByDb.get(db);
+    if (!entry || (now - entry.ts) > SETTINGS_CACHE_TTL_MS) {
+        const rows = await db.all('SELECT key, value FROM settings');
+        const map = new Map<string, string>();
+        for (const r of rows || []) {
+            map.set(String(r.key), r.value);
+        }
+        entry = { map, ts: now };
+        settingsCacheByDb.set(db, entry);
+    }
+    return entry.map.has(key) ? entry.map.get(key)! : null;
 };
 
 export const setSetting = async (db: AsyncDB, key: string, value: string) => {
@@ -1345,6 +1319,10 @@ export const setSetting = async (db: AsyncDB, key: string, value: string) => {
         INSERT INTO settings (key, value) VALUES (?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value
     `, [key, value]);
+    const entry = settingsCacheByDb.get(db);
+    if (entry) {
+        entry.map.set(key, value);
+    }
 };
 
 export const getShiftTypes = async (db: AsyncDB) => {

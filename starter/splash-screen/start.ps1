@@ -1,4 +1,4 @@
-
+﻿
 param(
     [string]$AppDir = "",
     [string]$Personalnummer = ""
@@ -136,13 +136,70 @@ $window.Add_Loaded({
     }
     if ($versionText) { $versionText.Text = "v$appVersion" }
 
-    # EXE finden
+    # App lokal in %LOCALAPPDATA%\RD-Plan\app cachen (keine Admin-Rechte noetig)
+    $localAppDir = Join-Path $env:LOCALAPPDATA "RD-Plan\app"
+    $localVersionFile = Join-Path $localAppDir "version.json"
+    $localVersion = ""
+    if (Test-Path $localVersionFile) {
+        try {
+            $localJson = Get-Content $localVersionFile -Raw | ConvertFrom-Json
+            if ($localJson.Version) { $localVersion = [string]$localJson.Version }
+        } catch { }
+    }
+
+    # Quelle auf dem Netzlaufwerk suchen: bevorzugt win-unpacked/App-Ordner, Fallback portable EXE
+    $sourceUnpackedDir = $null
+    $unpackedCandidates = @()
+    if ($AppDir) { $unpackedCandidates += $AppDir }
+    $unpackedCandidates += @(
+        (Join-Path $root "win-unpacked"),
+        (Join-Path $root "App"),
+        (Join-Path $root "..\..\win-unpacked")
+    )
+    foreach ($cand in $unpackedCandidates) {
+        if ($cand -and (Test-Path (Join-Path $cand "RD-Plan.exe"))) {
+            $sourceUnpackedDir = (Resolve-Path $cand).Path
+            break
+        }
+    }
+
     $appExeName = "RD-Plan_$appVersion.exe"
     $appPath = ""
-    if ($AppDir -and (Test-Path $AppDir)) { $appPath = Join-Path $AppDir $appExeName }
-    if ((-not $appPath -or -not (Test-Path $appPath))) { $appPath = Join-Path $root $appExeName }
 
-    if (Test-Path $appPath) {
+    if ($sourceUnpackedDir) {
+        $localExe = Join-Path $localAppDir "RD-Plan.exe"
+        $needsSync = (-not (Test-Path $localExe)) -or ($localVersion -ne [string]$appVersion)
+        if ($needsSync) {
+            if (Get-Process -Name "RD-Plan" -ErrorAction SilentlyContinue) {
+                Write-Log "RD-Plan laeuft bereits, ueberspringe lokalen App-Sync." "WARN"
+            } else {
+                Update-Status "Aktualisiere lokale App (v$appVersion)..."
+                if (-not (Test-Path $localAppDir)) { New-Item -Path $localAppDir -ItemType Directory -Force | Out-Null }
+                Write-Log "Spiegele $sourceUnpackedDir nach $localAppDir"
+                & robocopy "$sourceUnpackedDir" "$localAppDir" /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+                if (Test-Path $versionFile) { Copy-Item -Path $versionFile -Destination $localVersionFile -Force -ErrorAction SilentlyContinue }
+            }
+        }
+        if (Test-Path $localExe) { $appPath = $localExe }
+    } else {
+        $sourceExe = ""
+        if ($AppDir -and (Test-Path $AppDir)) { $sourceExe = Join-Path $AppDir $appExeName }
+        if ((-not $sourceExe -or -not (Test-Path $sourceExe))) { $sourceExe = Join-Path $root $appExeName }
+        if (Test-Path $sourceExe) {
+            $localExe = Join-Path $localAppDir $appExeName
+            $needsCopy = (-not (Test-Path $localExe)) -or ($localVersion -ne [string]$appVersion)
+            if ($needsCopy) {
+                Update-Status "Kopiere App lokal (v$appVersion)..."
+                if (-not (Test-Path $localAppDir)) { New-Item -Path $localAppDir -ItemType Directory -Force | Out-Null }
+                Get-ChildItem -Path $localAppDir -Filter "RD-Plan_*.exe" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+                Copy-Item -Path $sourceExe -Destination $localExe -Force
+                if (Test-Path $versionFile) { Copy-Item -Path $versionFile -Destination $localVersionFile -Force -ErrorAction SilentlyContinue }
+            }
+            if (Test-Path $localExe) { $appPath = $localExe } else { $appPath = $sourceExe }
+        }
+    }
+
+    if ($appPath -and (Test-Path $appPath)) {
         $script:pNameDynamic = [System.IO.Path]::GetFileNameWithoutExtension($appPath)
         Update-Status "Starte Anwendung..."
         $usernameRaw = $env:USERNAME
