@@ -2113,12 +2113,18 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             // 2. Calculate Targets using Shared Utility
             const targetPersonnel = (allPersonnel && allPersonnel.length > 0) ? allPersonnel : personnel;
             const hlfbFactor = hlfbPercentage / 100;
+            const combinedUe50MonthlyMap: Record<number, boolean[]> = {};
+            for (const p of targetPersonnel) {
+                const uArr = ue50MonthlyMap[p.id] || (p as any).ue50Monthly || [];
+                const lArr = lpalMonthlyMap[p.id] || (p as any).lpalMonthly || [];
+                combinedUe50MonthlyMap[p.id] = Array.from({ length: 12 }, (_, idx) => Boolean(uArr[idx] || lArr[idx]));
+            }
             const targetsByPersonId = calculateTargets(
                 year,
                 flattenedRoster,
                 targetPersonnel,
                 azubis,
-                ue50MonthlyMap,
+                combinedUe50MonthlyMap,
                 auswertungByType,
                 {
                     rtw: rtwVehicles,
