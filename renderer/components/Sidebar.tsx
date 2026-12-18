@@ -229,9 +229,11 @@ const Sidebar: React.FC<SidebarProps> = ({ active, activeSettingsCategory = 'gen
 					))}
 				</nav>
 
-				{isAdminRole && !collapsed && (
+				{(isAdminRole || currentUser?.assignedDepartment === 'all') && !collapsed && (
 					<div style={{ marginTop: 12, padding: '0 8px' }}>
-						<div style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 4, paddingLeft: 4 }}>Abteilung (Admin)</div>
+						<div style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 4, paddingLeft: 4 }}>
+							{isAdminRole ? 'Abteilung (Admin)' : 'Abteilung'}
+						</div>
 						<select 
 							value={selectedDept} 
 							onChange={(e) => onDepartmentChange(e.target.value)}

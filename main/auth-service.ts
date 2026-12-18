@@ -256,7 +256,7 @@ export class AuthService {
 
       const { permissions, name: roleName } = await this.resolveRoleInfo(person.roleId || null);
       
-      let assignedDepartment: string | 'all' = 'Rettungsdienst';
+      let assignedDepartment: string | 'all' = '1. Abteilung';
       if (roleName?.toLowerCase() === 'administrator') {
         assignedDepartment = 'all';
       } else {

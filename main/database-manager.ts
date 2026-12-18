@@ -482,12 +482,15 @@ class SQLiteAdapter implements DatabaseAdapter {
     if (period?.department) {
       return period.department;
     }
-    const hasDeptPeriods = await this.db.get('SELECT 1 FROM personnel_department_periods WHERE person_id = ? LIMIT 1', [personId]);
-    if (hasDeptPeriods) {
-      return null;
-    }
     const p = await this.db.get('SELECT department FROM personnel WHERE id = ?', [personId]);
-    return p?.department || '1. Abteilung';
+    if (p?.department) {
+      return p.department;
+    }
+    const upcoming = await this.db.get(
+      'SELECT department FROM personnel_department_periods WHERE person_id = ? AND (end_date IS NULL OR end_date >= ?) ORDER BY start_date ASC LIMIT 1',
+      [personId, targetDate]
+    );
+    return upcoming?.department || '1. Abteilung';
   }
 
   async getQualificationTypes(activeOnly?: boolean) {
