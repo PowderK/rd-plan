@@ -198,7 +198,7 @@ function useAzubis(departmentName?: string) {
   useEffect(() => {
     (async () => {
       try {
-        const raw = await (window as any).api.getAzubiList?.(false, undefined, departmentName);
+        const raw = await (window as any).api.getAzubiList?.(false, departmentName);
         setList(Array.isArray(raw) ? raw : []);
       } catch { setList([]); }
     })();
@@ -269,7 +269,7 @@ function useVehicles(year?: number) {
   useEffect(() => {
     (async () => {
       try { const r = await (window as any).api.getRtwVehicles?.(year); if (Array.isArray(r)) setRtw(r); } catch { }
-      try { const n = await (window as any).api.getNefVehicles?.(year); if (Array.isArray(n)) setNef(n); } catch { }
+      try { const n = await (window as any).api.getNefVehicles?.(year); if (Array.isArray(n)) setNef(n.map((v: any) => ({ ...v, occupancyMode: v.occupancyMode || v.occupancy_mode || '24h' }))); } catch { }
     })();
   }, [year]);
   return { rtw, nef };

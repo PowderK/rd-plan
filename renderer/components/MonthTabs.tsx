@@ -2247,17 +2247,32 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     if (dept && !dept[mIdx]) continue;
 
                     const dim = new Date(year, mIdx + 1, 0).getDate();
+                    const deptDaysSet = new Set<string>();
+                    const seqsSorted = [...(deptPatternSeqs || [])].sort((a, b) => a.startDate.localeCompare(b.startDate));
+                    for (let i = 1; i <= dim; i++) {
+                        const iso = new Date(Date.UTC(year, mIdx, i)).toISOString().slice(0, 10);
+                        let active = seqsSorted[0];
+                        for (const s of seqsSorted) { if (s.startDate <= iso) active = s; else break; }
+                        const start = new Date((active?.startDate || '1970-01-01') + 'T00:00:00Z');
+                        const cur = new Date(iso + 'T00:00:00Z');
+                        const diffDays = Math.floor((cur.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+                        const pat = active?.pattern || [];
+                        const depDay = pat.length ? pat[((diffDays % 21) + 21) % 21] : '';
+                        if (depDay && String(department) === depDay) deptDaysSet.add(iso);
+                    }
+
                     for (let i = 1; i <= dim; i++) {
                         const iso = new Date(Date.UTC(year, mIdx, i)).toISOString().slice(0, 10);
                         const cell = getCell(key, iso);
                         const t = String(cell?.type || '');
+                        const isDeptDay = deptDaysSet.has(iso);
                         let isShift = false;
-                        if (/^rtw\d+_(tag|nacht)_(1|2)$/.test(t)) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
+                        if (isDeptDay && /^rtw\d+_(tag|nacht)_(1|2)$/.test(t)) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
                         else if (t.startsWith('itw_row_')) { sumDrivenY += 1; monthlyIst[mIdx] += 1; isShift = true; }
-                        else if (/^nef(\d+)?_assist$/.test(t)) { const w = getNefAssistWeight(t); sumDrivenY += w; monthlyIst[mIdx] += w; isShift = true; }
+                        else if (isDeptDay && /^nef(\d+)?_assist$/.test(t)) { const w = getNefAssistWeight(t); sumDrivenY += w; monthlyIst[mIdx] += w; isShift = true; }
 
-                        if (/^rtw\d+_tag_(1|2)$/.test(t) || (featureItwCountAsTag && t.startsWith('itw_row_'))) tagCntY += 1;
-                        if (/^rtw\d+_nacht_(1|2)$/.test(t)) nachtCntY += 1;
+                        if ((isDeptDay && /^rtw\d+_tag_(1|2)$/.test(t)) || (featureItwCountAsTag && t.startsWith('itw_row_'))) tagCntY += 1;
+                        if (isDeptDay && /^rtw\d+_nacht_(1|2)$/.test(t)) nachtCntY += 1;
 
                         if (isShift) {
                             const dow = new Date(iso).getDay();
