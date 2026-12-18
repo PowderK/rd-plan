@@ -71,7 +71,7 @@ contextBridge.exposeInMainWorld('api', {
     updateShiftType: (type: { id: number, code: string, description: string }) => ipcRenderer.invoke('update-shift-type', type),
     deleteShiftType: (id: number) => ipcRenderer.invoke('delete-shift-type', id),
     getDutyRoster: (year: number, department?: string) => ipcRenderer.invoke('get-duty-roster', year, department),
-    setDutyRosterEntry: (entry: { personId: number, personType: string, date: string, value: string, type: string }) => ipcRenderer.invoke('set-duty-roster-entry', entry),
+    setDutyRosterEntry: (entry: { personId: number, personType: string, date: string, value: string, type: string, department?: string, manualEdit?: boolean }) => ipcRenderer.invoke('set-duty-roster-entry', entry),
     bulkSetDutyRoster: (entries: any[]) => ipcRenderer.invoke('bulk-set-duty-roster', entries),
     clearDutyRosterYear: (year: number) => ipcRenderer.invoke('clear-duty-roster-year', year),
     clearDutyRosterMonth: (year: number, month: number) => ipcRenderer.invoke('clear-duty-roster-month', year, month),

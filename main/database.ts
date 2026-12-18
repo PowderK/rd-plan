@@ -1479,7 +1479,7 @@ export const addAuditLog = async (db: AsyncDB, log: { user_id: number, user_name
     );
 };
 
-export const setDutyRosterEntry = async (db: AsyncDB, entry: { personId: number, personType: string, date: string, value: string, type: string, department?: string, auditUser?: { id: number, name: string } }): Promise<{ success: boolean; warning?: string; vehicleAssignment?: string }> => {
+export const setDutyRosterEntry = async (db: AsyncDB, entry: { personId: number, personType: string, date: string, value: string, type: string, department?: string, manualEdit?: boolean, auditUser?: { id: number, name: string } }): Promise<{ success: boolean; warning?: string; vehicleAssignment?: string }> => {
     if (!entry.personId || !entry.date) {
         return { success: false };
     }
@@ -1515,10 +1515,11 @@ export const setDutyRosterEntry = async (db: AsyncDB, entry: { personId: number,
     }
 
     // Speichere die Änderung OHNE das type-Feld zu löschen (Fahrzeugzuweisung bleibt erhalten)
+    const manualEditFlag = entry.manualEdit === undefined ? 1 : (entry.manualEdit ? 1 : 0);
     await db.run(`
-        INSERT INTO duty_roster (personId, personType, date, value, type, manual_edit, department) VALUES (?, ?, ?, ?, ?, 1, ?)
-        ON CONFLICT(personId, personType, date, department) DO UPDATE SET value = excluded.value, manual_edit = 1
-    `, [entry.personId, entry.personType || 'person', entry.date, entry.value ?? '', existingEntry?.type || entry.type || 'text', dept]);
+        INSERT INTO duty_roster (personId, personType, date, value, type, manual_edit, department) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(personId, personType, date, department) DO UPDATE SET value = excluded.value, manual_edit = excluded.manual_edit
+    `, [entry.personId, entry.personType || 'person', entry.date, entry.value ?? '', existingEntry?.type || entry.type || 'text', manualEditFlag, dept]);
 
     if (entry.auditUser && oldValue !== (entry.value || '')) {
         const pName = await getPersonName(db, entry.personId, entry.personType);
