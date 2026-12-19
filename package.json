@@ -24,7 +24,9 @@
     "postinstall": "electron-builder install-app-deps",
     "perf": "npm run build && node test-performance.js",
     "perf:compare": "node compare-performance.js",
-    "validate": "node scripts/validate-calculations.js"
+    "validate": "node scripts/validate-calculations.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
@@ -48,7 +50,8 @@
     "electron-packager": "^17.1.2",
     "electron-rebuild": "^2.0.3",
     "typescript": "^5.0.0",
-    "vite": "^7.0.0"
+    "vite": "^7.0.0",
+    "vitest": "^5.1.2"
   },
   "build": {
     "appId": "com.example.rdplan",
