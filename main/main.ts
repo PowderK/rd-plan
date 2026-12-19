@@ -618,6 +618,11 @@ ipcMain.handle('auth-login', async (_event, personnelNumber: string) => {
         const result = await authService.login(personnelNumber);
         if (result?.success) {
             await applyRoleBasedMenuVisibility();
+            if (result.session?.roleName?.toLowerCase() === 'administrator') {
+                void getDatabaseManager().syncAdminLocalBackupMirror().catch((err: any) =>
+                    console.warn('[Main] Admin-Backup-Spiegel Fehler:', err)
+                );
+            }
         }
         return result;
     } catch (error: any) {

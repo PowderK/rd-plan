@@ -1657,6 +1657,9 @@ export class DatabaseManager {
       await this.migrateLegacyItwData(db);
     }
 
+    // Tägliches Auto-Backup + Rotation asynchron anstoßen (ohne Start zu blockieren)
+    void this.ensureDailyBackup().catch(err => console.warn('[DatabaseManager] Auto-Daily-Backup Fehler:', err));
+
     return this.adapter;
   }
 
@@ -2891,11 +2894,169 @@ export class DatabaseManager {
     // Structure: backups/<YYYY>/<YYYY-MM|YYYY-ALL>/<YYYYMMDDHHMMSS>-<label>
     const backupDir = path.join(parent, 'backups', yStr, folderYM, `${ts}-${label}`);
     try { fs.mkdirSync(backupDir, { recursive: true }); } catch { }
+    // WAL vor dem Kopieren in die Hauptdatei flushen, damit das Backup konsistent ist
+    try {
+      if (this.adapter instanceof SQLiteAdapter) {
+        await (this.adapter as any).db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      }
+    } catch { }
     const target = path.join(backupDir, 'rd-plan.db');
     fs.copyFileSync(this.currentDbPath, target);
     console.log('[DatabaseManager] Backup erstellt:', target);
     try { fs.writeFileSync(path.join(backupDir, 'label.txt'), label, 'utf-8'); } catch { }
+    try { await this.cleanupBackups(); } catch { }
     return backupDir;
+  }
+
+  /**
+   * Erstellt genau 1x pro Kalendertag ein automatisches Tages-Backup ("auto-daily").
+   */
+  async ensureDailyBackup(): Promise<string | null> {
+    if (!this.currentDbPath || !fs.existsSync(this.currentDbPath)) return null;
+    const now = new Date();
+    const yStr = String(now.getFullYear());
+    const mStr = String(now.getMonth() + 1).padStart(2, '0');
+    const dStr = String(now.getDate()).padStart(2, '0');
+    const todayPrefix = `${yStr}${mStr}${dStr}`;
+    const monthDir = path.join(this.getBackupRoot(), yStr, `${yStr}-${mStr}`);
+    if (fs.existsSync(monthDir)) {
+      try {
+        const entries = fs.readdirSync(monthDir);
+        const alreadyToday = entries.some(name =>
+          name.startsWith(todayPrefix) && name.includes('auto-daily') && fs.existsSync(path.join(monthDir, name, 'rd-plan.db'))
+        );
+        if (alreadyToday) return null;
+      } catch { }
+    }
+    return await this.createBackup({ year: now.getFullYear(), month: now.getMonth(), label: 'auto-daily' });
+  }
+
+  /**
+   * Rotation / Aufbewahrungsfristen:
+   * - manual* & preupdate*: bleiben geschützt
+   * - auto-daily: 14 Tage komplett, danach 1 Snapshot pro Monat für bis zu 12 Monate
+   * - preimport* & prerestore*: maximal die letzten 10 Stück (bzw. letzte 7 Tage) behalten
+   */
+  async cleanupBackups(): Promise<void> {
+    const root = this.getBackupRoot();
+    if (!fs.existsSync(root)) return;
+
+    type BackupEntry = { path: string; year: string; ym: string; ts: string; label: string; dateMs: number };
+    const all: BackupEntry[] = [];
+
+    for (const y of fs.readdirSync(root)) {
+      const yDir = path.join(root, y);
+      if (!fs.lstatSync(yDir).isDirectory()) continue;
+      for (const ym of fs.readdirSync(yDir)) {
+        const ymDir = path.join(yDir, ym);
+        if (!fs.lstatSync(ymDir).isDirectory()) continue;
+        for (const tsLab of fs.readdirSync(ymDir)) {
+          const dir = path.join(ymDir, tsLab);
+          if (!fs.lstatSync(dir).isDirectory()) continue;
+          const m = tsLab.match(/^(\d{8,14})(?:[-_](.+))?$/);
+          const ts = m ? m[1] : '';
+          const label = (m && m[2]) ? m[2].toLowerCase() : (fs.existsSync(path.join(dir, 'label.txt')) ? fs.readFileSync(path.join(dir, 'label.txt'), 'utf-8').trim().toLowerCase() : '');
+          if (!ts || ts.length < 8) continue;
+          const yr = Number(ts.slice(0, 4));
+          const mo = Number(ts.slice(4, 6)) - 1;
+          const da = Number(ts.slice(6, 8));
+          const hr = ts.length >= 10 ? Number(ts.slice(8, 10)) : 0;
+          const mi = ts.length >= 12 ? Number(ts.slice(10, 12)) : 0;
+          const se = ts.length >= 14 ? Number(ts.slice(12, 14)) : 0;
+          const dateMs = Date.UTC(yr, mo, da, hr, mi, se);
+          all.push({ path: dir, year: y, ym, ts, label, dateMs });
+        }
+      }
+    }
+
+    const nowMs = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const toDelete: string[] = [];
+
+    // 1. auto-daily: 14 Tage alle behalten; danach 1 pro Monat bis 365 Tage
+    const dailies = all.filter(b => b.label === 'auto-daily').sort((a, b) => b.ts.localeCompare(a.ts));
+    const keptMonthSnapshots = new Set<string>();
+    for (const b of dailies) {
+      const ageDays = (nowMs - b.dateMs) / dayMs;
+      if (ageDays <= 14) continue;
+      if (ageDays <= 365) {
+        const monthKey = b.ts.slice(0, 6); // YYYYMM
+        if (!keptMonthSnapshots.has(monthKey)) {
+          keptMonthSnapshots.add(monthKey);
+          continue;
+        }
+      }
+      toDelete.push(b.path);
+    }
+
+    // 2. preimport* & prerestore*: letzte 10 oder <= 7 Tage behalten
+    const preOps = all
+      .filter(b => b.label.startsWith('preimport') || b.label.startsWith('prerestore'))
+      .sort((a, b) => b.ts.localeCompare(a.ts));
+    preOps.forEach((b, idx) => {
+      const ageDays = (nowMs - b.dateMs) / dayMs;
+      if (idx >= 10 && ageDays > 7) {
+        toDelete.push(b.path);
+      }
+    });
+
+    for (const dir of toDelete) {
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
+    }
+
+    // Leere Monats-/Jahresordner aufräumen
+    try {
+      for (const y of fs.readdirSync(root)) {
+        const yDir = path.join(root, y);
+        if (!fs.lstatSync(yDir).isDirectory()) continue;
+        for (const ym of fs.readdirSync(yDir)) {
+          const ymDir = path.join(yDir, ym);
+          if (fs.lstatSync(ymDir).isDirectory() && fs.readdirSync(ymDir).length === 0) {
+            fs.rmdirSync(ymDir);
+          }
+        }
+        if (fs.readdirSync(yDir).length === 0) {
+          fs.rmdirSync(yDir);
+        }
+      }
+    } catch { }
+  }
+
+  /**
+   * Nur für Admins: Spiegelt einmal täglich eine lokale Sicherheitskopie nach %LOCALAPPDATA%\RD-Plan\backups
+   * (behält die letzten 3 Tages-Snapshots lokal).
+   */
+  async syncAdminLocalBackupMirror(): Promise<void> {
+    if (!this.currentDbPath || !fs.existsSync(this.currentDbPath)) return;
+    const os = await import('os');
+    const localBase = process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, 'RD-Plan', 'backups')
+      : path.join(os.homedir(), '.rd-plan', 'backups');
+    try { fs.mkdirSync(localBase, { recursive: true }); } catch { return; }
+
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const target = path.join(localBase, `${todayKey}-rd-plan.db`);
+    if (!fs.existsSync(target)) {
+      try {
+        if (this.adapter instanceof SQLiteAdapter) {
+          await (this.adapter as any).db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+        }
+      } catch { }
+      fs.copyFileSync(this.currentDbPath, target);
+      console.log('[DatabaseManager] Lokaler Admin-Backup-Spiegel erstellt:', target);
+    }
+
+    // Maximal die letzten 3 lokalen Snapshots behalten
+    try {
+      const files = fs.readdirSync(localBase)
+        .filter(f => /^\d{8}-rd-plan\.db$/.test(f))
+        .sort()
+        .reverse();
+      for (const oldFile of files.slice(3)) {
+        try { fs.unlinkSync(path.join(localBase, oldFile)); } catch { }
+      }
+    } catch { }
   }
 
   private getBackupRoot(): string {
@@ -2962,6 +3123,8 @@ export class DatabaseManager {
     const fs = await import('fs');
     const src = path.join(backupDir, 'rd-plan.db');
     if (!fs.existsSync(src)) throw new Error('Backup file not found');
+    // Sicherheits-Backup vor dem Wiederherstellen anlegen
+    try { await this.createBackup({ label: 'prerestore' }); } catch { }
     // Copy backup over current DB; note: active connection will still point to same file
     fs.copyFileSync(src, this.currentDbPath);
     console.log('[DatabaseManager] Backup wiederhergestellt von:', src);
