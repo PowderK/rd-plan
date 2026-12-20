@@ -176,7 +176,7 @@ $window.Add_Loaded({
                 Update-Status "Aktualisiere lokale App (v$appVersion)..."
                 if (-not (Test-Path $localAppDir)) { New-Item -Path $localAppDir -ItemType Directory -Force | Out-Null }
                 Write-Log "Spiegele $sourceUnpackedDir nach $localAppDir"
-                & robocopy "$sourceUnpackedDir" "$localAppDir" /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+                & robocopy "$sourceUnpackedDir" "$localAppDir" /MIR /XF db-config.json /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
                 if (Test-Path $versionFile) { Copy-Item -Path $versionFile -Destination $localVersionFile -Force -ErrorAction SilentlyContinue }
             }
         }
@@ -197,6 +197,33 @@ $window.Add_Loaded({
             }
             if (Test-Path $localExe) { $appPath = $localExe } else { $appPath = $sourceExe }
         }
+    }
+
+    # db-config.json immer aus der Netzwerkquelle in das lokale App- und userData-Verzeichnis uebernehmen
+    $dbConfigCandidates = @()
+    if ($sourceUnpackedDir) { $dbConfigCandidates += (Join-Path $sourceUnpackedDir "db-config.json") }
+    if ($sourceExe) {
+        $sourceExeDir = Split-Path $sourceExe -Parent
+        if ($sourceExeDir) { $dbConfigCandidates += (Join-Path $sourceExeDir "db-config.json") }
+    }
+    $dbConfigCandidates += (Join-Path $root "db-config.json")
+
+    $sourceDbConfig = $null
+    foreach ($cfgCand in $dbConfigCandidates) {
+        if ($cfgCand -and (Test-Path $cfgCand)) {
+            $sourceDbConfig = (Resolve-Path $cfgCand).Path
+            break
+        }
+    }
+    if ($sourceDbConfig) {
+        if (-not (Test-Path $localAppDir)) { New-Item -Path $localAppDir -ItemType Directory -Force | Out-Null }
+        Copy-Item -Path $sourceDbConfig -Destination (Join-Path $localAppDir "db-config.json") -Force -ErrorAction SilentlyContinue
+        if ($env:APPDATA) {
+            $userDataDir = Join-Path $env:APPDATA "rd-plan"
+            if (-not (Test-Path $userDataDir)) { New-Item -Path $userDataDir -ItemType Directory -Force | Out-Null }
+            Copy-Item -Path $sourceDbConfig -Destination (Join-Path $userDataDir "db-config.json") -Force -ErrorAction SilentlyContinue
+        }
+        Write-Log "db-config.json synchronisiert von: $sourceDbConfig"
     }
 
     if ($appPath -and (Test-Path $appPath)) {
