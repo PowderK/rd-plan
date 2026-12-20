@@ -1,3 +1,13 @@
+## v1.7.0 (Builds 1600–1609+) - 2026-12-20
+
+### Neu & Verbessert
+- **Performance & Starter (`start.ps1`)**: Lokales App-Caching in `%LOCALAPPDATA%\RD-Plan\app`, Bulk-DB-/Settings-Caching für SMB-Freigaben sowie automatisches Synchronisieren der `db-config.json` in das lokale App- und `userData`-Verzeichnis.
+- **Backup-Konzept**: Tägliches Auto-Backup (max. 1x pro Kalendertag, mit WAL-Checkpoint), Retention-Rotation, automatisches `prerestore`-Backup vor Wiederherstellungen und Admin-only lokaler Spiegel.
+- **Berechnung & Abgleich**: Einheitliche monatliche Ü50-/LPAL- und `deptDays`-Logik zwischen Kontrollkasten (`MonthTabs`) und Werte-Übersicht (`ValuesPage`); korrekte Jahressync-Übergabe für zukünftige Abteilungszeiträume (`RosterImporter`).
+- **Login & Berechtigungen**: Korrekte Abteilungs-Auflösung bei zukünftigen Zeiträumen und Abteilungs-Auswahldropdown für abteilungsübergreifende `'all'`-User.
+- **Dienstplan & UI**: Vollständige Wiederherstellung des `manual_edit`-Status bei Undo/Redo im `DutyRoster`; Umbenennung von *Taucher-Kennzeichnung* in *Fachgruppen-Kennzeichnung*.
+- **Qualitätssicherung & CI**: Einrichtung von 8 Vitest-Regressionstestsuiten mit anonymisierter Referenz-DB (`tests/fixtures/referenceDb.ts`) und GitHub Actions Test-Gate (Node 22 + Electron-Test-Stub).
+
 ## Build 1609 - 2026-12-19
 
 - automated build

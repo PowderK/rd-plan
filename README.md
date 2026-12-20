@@ -12,11 +12,15 @@ RD-Plan ist eine Electron-Anwendung zur Planung von Rettungswagenschichten. Die 
 ## Funktionen
 
 ### Mehrabteilungs-Isolation & Erweiterungen (v1.7.0+)
-- **Abteilungsübergreifendes Personal (`all`)**: Kolleginnen und Kollegen (z. B. LPAL) können in ihren Abteilungszeiträumen abteilungsübergreifend zugeordnet werden und stehen damit in jeder Abteilung zur Verfügung, ohne als eigene Abteilung im Haupt-Dropdown zu erscheinen.
+- **Abteilungsübergreifendes Personal (`all`)**: Kolleginnen und Kollegen (z. B. LPAL) können in ihren Abteilungszeiträumen abteilungsübergreifend zugeordnet werden und stehen damit in jeder Abteilung zur Verfügung, ohne als eigene Abteilung im Haupt-Dropdown zu erscheinen. Beim Login wird automatisch die passende Abteilung geladen; `'all'`-User erhalten das Abteilungs-Dropdown zur Auswahl.
 - **Abteilungsspezifisches Wochenend-Tracking**: Die Anzeige und Definition von Wochenend- und Feiertagsschichten (`show_weekend_shifts` sowie Tag-/Nacht-Regeln für Freitag, Samstag, Sonntag und Feiertag) werden pro Abteilung getrennt gespeichert und in Einteilung und Jahresübertrag berücksichtigt.
 - **Optionale ITW-Tag-Zählung je Abteilung**: Pro Abteilung konfigurierbar, ob ITW-Dienste nur als Tag-Schicht gezählt werden.
+- **Fachgruppen-Kennzeichnung**: Sonderqualifikationen (z. B. Taucher) können als Fachgruppe mit blauem Seitenstrich im Kontrollkasten, Dienstplan und in der Werteübersicht hervorgehoben werden.
 - **Personal-Zeitraumfilter & DB-Bereinigung**: Im Menü *Personal* greift der Zeitraumfilter erst am Ende eines Zeitraums (zukünftige Eintritte bleiben sichtbar); die automatische DB-Bereinigung identifiziert Dubletten anhand der Personalnummer (H-Nummer).
-- **Saubere Jahres- & Altschichten-Trennung**: Planungsjahre und Altschichten-Überträge in Monatsansicht und Werte-Übersicht werden strikt pro Abteilung ausgewertet.
+- **Saubere Jahres- & Altschichten-Trennung**: Planungsjahre und Altschichten-Überträge in Monatsansicht und Werte-Übersicht werden strikt pro Abteilung ausgewertet; Kontrollkasten und Werte-Übersicht nutzen dieselbe monatliche LPAL-/Ü50- und `deptDays`-Logik.
+- **Robustes Backup-Konzept**: Tägliches automatisches Backup (inkl. WAL-Checkpoint), Retention-Rotation, automatisches Pre-Restore-Backup vor jeder Wiederherstellung sowie lokaler Admin-Spiegel.
+- **Performance auf Netzwerkfreigaben**: Lokales App-Caching in `%LOCALAPPDATA%\RD-Plan\app` (inkl. automatischer `db-config.json`-Synchronisation) über `start.ps1` sowie Bulk-DB-/Settings-Caching.
+- **Automatisierte Regressionstests**: Vitest-Testsuite (`npm test`) mit anonymisierter Referenz-Datenbank (`tests/fixtures/referenceDb.ts`) und GitHub Actions CI-Gate.
 
 ### Intelligente Nachrücker-Suche bei RTW- & NEF-Ausfall (v1.6.4+)
 - **Zentraler Schichtauswahl-Workflow**: Über den Menü-Button `🔍 Wer ist dran?` lässt sich für jedes Datum, jedes Rettungsfahrzeug (RTW und NEF) und jede Schichtart sofort der am besten geeignete Nachrücker aus den diensthabenden Wachkollegen (mit 'V') ermitteln.
