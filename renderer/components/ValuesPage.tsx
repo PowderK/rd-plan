@@ -1038,7 +1038,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
               gap: '8px'
             }}>
               <InfoIcon />
-              <span>Taucher: Sonderqualifikation mit Kennzeichnung (blauer Strich) im Kontrollkasten &amp; Dienstplan.</span>
+              <span>Fachgruppe: Sonderqualifikation mit Kennzeichnung (blauer Strich) im Kontrollkasten &amp; Dienstplan.</span>
             </div>
           )}
           <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
