@@ -265,7 +265,8 @@ export class RosterImporter {
         
         // Hole alle Personen für Namensauflösung
         const importDept = entriesToImport[0]?.department;
-        const personnel = await this.dbAdapter.getPersonnel(false, undefined, importDept);
+        const importYear = entriesToImport[0]?.date ? entriesToImport[0].date.slice(0, 4) : undefined;
+        const personnel = await this.dbAdapter.getPersonnel(false, importYear, importDept, true);
         const azubis = await this.dbAdapter.getAzubiList(importDept);
         const personMap = new Map<string, string>();
         
@@ -573,7 +574,7 @@ export class RosterImporter {
             const sheetNames = workbook.SheetNames;
             const entries: Array<{ personId: number; date: string; rawName: string } | { personId: null; date: string; rawName: string }> = [];
 
-            const personnel = await this.dbAdapter.getPersonnel();
+            const personnel = await this.dbAdapter.getPersonnel(false, String(year));
             const azubis = await this.dbAdapter.getAzubiList();
             const fullNameMap = new Map<string, {id: number, type: 'person' | 'azubi'}>();
             const lastNameMap = new Map<string, {id: number, type: 'person' | 'azubi'} | 'conflict'>();
@@ -692,7 +693,7 @@ export class RosterImporter {
             const allUnknownAzubiNames = new Set<string>();
 
             const importDept = options?.department;
-            const personnel = await this.dbAdapter.getPersonnel(false, undefined, importDept);
+            const personnel = await this.dbAdapter.getPersonnel(false, String(year), importDept);
             let azubis = await this.dbAdapter.getAzubiList(importDept);
             console.log(`[RosterImporter] Datenbank geladen (${importDept || 'alle'}): ${personnel.length} Personal, ${azubis.length} Azubis`);
 

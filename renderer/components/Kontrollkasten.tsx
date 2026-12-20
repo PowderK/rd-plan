@@ -199,7 +199,7 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
             it.ue50 ? 'Ü50' : null,
             it.lpal ? 'LPAL' : null,
             it.hlfb ? 'HLF-B' : null,
-            it.taucher ? 'Taucher' : null,
+            it.taucher ? 'Fachgruppe' : null,
             it.isItwExternal ? 'ITW Extern' : null,
           ].filter(Boolean).join(' • ');
 

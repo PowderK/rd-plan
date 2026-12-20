@@ -198,7 +198,7 @@ function useAzubis(departmentName?: string) {
   useEffect(() => {
     (async () => {
       try {
-        const raw = await (window as any).api.getAzubiList?.(false, undefined, departmentName);
+        const raw = await (window as any).api.getAzubiList?.(false, departmentName);
         setList(Array.isArray(raw) ? raw : []);
       } catch { setList([]); }
     })();
@@ -269,7 +269,7 @@ function useVehicles(year?: number) {
   useEffect(() => {
     (async () => {
       try { const r = await (window as any).api.getRtwVehicles?.(year); if (Array.isArray(r)) setRtw(r); } catch { }
-      try { const n = await (window as any).api.getNefVehicles?.(year); if (Array.isArray(n)) setNef(n); } catch { }
+      try { const n = await (window as any).api.getNefVehicles?.(year); if (Array.isArray(n)) setNef(n.map((v: any) => ({ ...v, occupancyMode: v.occupancyMode || v.occupancy_mode || '24h' }))); } catch { }
     })();
   }, [year]);
   return { rtw, nef };
@@ -470,7 +470,21 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
   const azubis = useAzubis(departmentName);
   const guests = useGuests(year);
   const { currentUser } = useAuth();
-  const ue50Ids = useUe50PersonnelIds(year, departmentName);
+  const ue50MonthlyMap = useMemo(() => {
+    const map: Record<number, boolean[]> = {};
+    (personnel || []).forEach((p: any) => {
+      map[p.id] = (p.ue50Monthly || []).map((u: boolean, idx: number) => u || !!p.lpalMonthly?.[idx]);
+    });
+    return map;
+  }, [personnel]);
+
+  const ue50Ids = useMemo(() => {
+    const s = new Set<number>();
+    Object.entries(ue50MonthlyMap).forEach(([id, arr]) => {
+      if (arr.some(Boolean)) s.add(Number(id));
+    });
+    return s;
+  }, [ue50MonthlyMap]);
   const auswertungByType = useAuswertungByType();
   const { rtw, nef } = useVehicles(year);
   const { rtwActs, nefActs } = useVehicleActivations(year);
@@ -599,12 +613,13 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
 
   const calculationResult = useMemo(() => {
     const hlfbFactor = hlfbPercentage / 100;
+    const targetPersonnel = (personnel || []).filter((p: any) => p.rettungsdienstMonthly?.some(Boolean));
     return calculateTargetsWithDetails(
       year,
       roster,
-      personnel,
+      targetPersonnel,
       azubis,
-      ue50Ids,
+      ue50MonthlyMap,
       auswertungByType,
       { rtw, nef },
       { rtwActs, nefActs },
@@ -616,7 +631,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
       hlfbFactor,
       autoUe50Enabled
     );
-  }, [year, roster, personnel, azubis, ue50Ids, auswertungByType, rtw, nef, rtwActs, nefActs, department, deptPatternSeqs, shiftTransfers, vehicleData, hlfbPercentage, autoUe50Enabled]);
+  }, [year, roster, personnel, azubis, ue50MonthlyMap, auswertungByType, rtw, nef, rtwActs, nefActs, department, deptPatternSeqs, shiftTransfers, vehicleData, hlfbPercentage, autoUe50Enabled]);
 
   const perPersonAssignedMap = useMemo(() => {
     return computeAssignedShiftsPerPerson(year, roster, personnel, department, deptPatternSeqs, nef);
@@ -1023,7 +1038,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
               gap: '8px'
             }}>
               <InfoIcon />
-              <span>Taucher: Sonderqualifikation mit Kennzeichnung (blauer Strich) im Kontrollkasten &amp; Dienstplan.</span>
+              <span>Fachgruppe: Sonderqualifikation mit Kennzeichnung (blauer Strich) im Kontrollkasten &amp; Dienstplan.</span>
             </div>
           )}
           <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>

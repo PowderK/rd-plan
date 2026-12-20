@@ -1615,13 +1615,13 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
       // ISO-Datum aus der Monatsansicht
       const date = days[dayIdx]?.iso;
 
-      const oldVal = roster[personId]?.[date] || { value: '', type: '' };
+      const oldVal = roster[personId]?.[date] || { value: '', type: '', manualEdit: false };
       if (!isApplyingUndoRef.current) {
         setUndoStack(prev => [...prev, {
           personId,
           dayIdx,
-          oldVal: { ...oldVal },
-          newVal: { value, type }
+          oldVal: { ...oldVal, manualEdit: !!oldVal.manualEdit },
+          newVal: { value, type, manualEdit: true }
         }]);
         setRedoStack([]);
       }
@@ -1708,7 +1708,8 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
         date,
         value: lastEntry.oldVal.value,
         type: lastEntry.oldVal.type,
-        department: departmentName || '1. Abteilung'
+        department: departmentName || '1. Abteilung',
+        manualEdit: !!lastEntry.oldVal.manualEdit
       };
       await (window as any).api.setDutyRosterEntry(entry);
       await reloadRoster();
@@ -1744,7 +1745,8 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
         date,
         value: lastEntry.newVal.value,
         type: lastEntry.newVal.type,
-        department: departmentName || '1. Abteilung'
+        department: departmentName || '1. Abteilung',
+        manualEdit: lastEntry.newVal.manualEdit ?? true
       };
       await (window as any).api.setDutyRosterEntry(entry);
       await reloadRoster();

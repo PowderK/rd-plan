@@ -2343,9 +2343,9 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                   style={{ marginTop: 2 }}
                 />
                 <label htmlFor="featureTaucher" style={{ cursor: 'pointer', margin: 0 }}>
-                  <strong>Taucher-Kennzeichnung</strong>
+                  <strong>Fachgruppen-Kennzeichnung</strong>
                   <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
-                    Kennzeichnet Kollegen mit der Sonderqualifikation Taucher mit einem blauen Seitenstrich im Kontrollkasten, im Dienstplan und in der Werteübersicht.
+                    Kennzeichnet Kollegen mit der ausgewählten Fachgruppen-Qualifikation (z. B. Taucher) mit einem blauen Seitenstrich im Kontrollkasten, im Dienstplan und in der Werteübersicht.
                   </div>
                 </label>
               </div>
@@ -2899,7 +2899,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
             {/* Taucher Zuordnung (blauer Strich rechts am Namen) */}
             <div style={{ marginBottom: 16, padding: 12, backgroundColor: featureTaucher ? '#ebf5ff' : '#f8fafc', borderRadius: 6, border: featureTaucher ? '1px solid #1976d2' : '1px solid #cbd5e1', opacity: featureTaucher ? 1 : 0.7 }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <strong style={{ minWidth: 250 }}>Qualifikation für Taucher (blauer Seitenstrich):</strong>
+                <strong style={{ minWidth: 250 }}>Qualifikation für Fachgruppe (blauer Seitenstrich):</strong>
                 <select
                   value={taucherQualificationType}
                   onChange={e => setTaucherQualificationType(e.target.value)}
@@ -2913,9 +2913,9 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
               </label>
               <p style={{ margin: '8px 0 0', fontSize: '0.9em', color: featureTaucher ? '#1565c0' : '#64748b' }}>
                 {featureTaucher ? (
-                  <>Personen mit dieser Qualifikation erhalten im Kontrollkasten und Dienstplan einen <strong style={{ color: '#1976d2' }}>blauen Strich</strong> an der rechten Seite ihres Namens zur schnellen Übersicht der verfügbaren Taucher.</>
+                  <>Personen mit dieser Qualifikation erhalten im Kontrollkasten und Dienstplan einen <strong style={{ color: '#1976d2' }}>blauen Strich</strong> an der rechten Seite ihres Namens zur schnellen Übersicht der jeweiligen Fachgruppe.</>
                 ) : (
-                  <><em>Hinweis: Das Taucher-Feature ist aktuell unter <strong>Features</strong> deaktiviert.</em></>
+                  <><em>Hinweis: Das Feature „Fachgruppen-Kennzeichnung“ ist aktuell unter <strong>Features</strong> deaktiviert.</em></>
                 )}
               </p>
             </div>
