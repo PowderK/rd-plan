@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { buildVehicleActivationMap, calculateTargets, calcOldRtwShiftProgress, calcMonthlyOldRtwShiftProgress, OldRtwShiftProgress, MonthlyOldRtwShiftProgress, resolveOldRtwShareForYear } from '../utils/calculation';
+import { buildVehicleActivationMap, calculateTargets, flattenRosterForCalculation, calcOldRtwShiftProgress, calcMonthlyOldRtwShiftProgress, OldRtwShiftProgress, MonthlyOldRtwShiftProgress, resolveOldRtwShareForYear } from '../utils/calculation';
 import { calculateYearEndCarryovers } from '../utils/carryoverCalculator';
 import { rosterReleasedSettingKey } from '../utils/rosterRelease';
 import { isVehicleActiveOnDate } from '../utils/vehiclePeriods';
@@ -2119,30 +2119,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     // ==========================================================
     const sharedTargets = useMemo(() => {
         const computeSharedTargets = () => {
-            // 1. Flatten Roster for Shared Calculation
-            const flattenedRoster: any[] = [];
-            const mergedKeys = Array.from(new Set([...Object.keys(roster || {}), ...Object.keys(localRoster || {})]));
-            for (const key of mergedKeys) {
-                let pType: string;
-                if (key.startsWith('p_')) pType = 'person';
-                else if (key.startsWith('a_')) pType = 'azubi';
-                else if (key.startsWith('g_')) pType = 'guest';
-                else if (key.startsWith('d_')) pType = 'doctor';
-                else continue;
-                const pid = Number(key.replace(/^[pagd]_/, ''));
-                const rowMap = { ...(roster?.[key] || {}), ...(localRoster?.[key] || {}) };
-                for (const [date, cell] of Object.entries(rowMap)) {
-                    if (cell) {
-                        flattenedRoster.push({
-                            date,
-                            personId: pid,
-                            personType: pType,
-                            type: cell.type,
-                            value: cell.value
-                        });
-                    }
-                }
-            }
+            // 1. Flatten Roster for Shared Calculation (nutzt gemeinsame Helper-Funktion)
+            const flattenedRoster = flattenRosterForCalculation(roster, localRoster);
 
             // 2. Calculate Targets using Shared Utility
             const baseTargetPersonnel = (allPersonnel && allPersonnel.length > 0) ? allPersonnel : personnel;
