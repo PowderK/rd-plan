@@ -1957,6 +1957,144 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         }
     }, [canWrite, isBusy, localRoster, getAssignedValueFor, pushUndoEntry, onRosterChanged]);
 
+    const handleRefreshItwDoctors = useCallback(async () => {
+        if (!canWrite || isBusy) return;
+        setIsUpdating(true);
+        try {
+            let latestDoctors = itwDoctors;
+            let latestDutyRoster = itwDutyRoster;
+            try {
+                const docs = await (window as any).api.getItwDoctors?.();
+                if (Array.isArray(docs)) {
+                    latestDoctors = docs;
+                    setItwDoctors(docs);
+                }
+            } catch { }
+            try {
+                const dutyR = await (window as any).api.getItwDutyRoster?.(year);
+                if (Array.isArray(dutyR)) {
+                    latestDutyRoster = dutyR;
+                    setItwDutyRoster(dutyR);
+                }
+            } catch { }
+
+            const plans = buildItwMonthAutoAssignments({
+                year,
+                month: currentMonth,
+                departmentId: department,
+                departmentName,
+                personnel,
+                crossDeptPersonnel: allCombinedPersonnel,
+                itwPatternSeqs,
+                itwRotationPhases,
+                phaseOverrides,
+                assignments: phaseAssignments,
+                holidays,
+                localRoster,
+                roster,
+                itwDoctors: latestDoctors,
+                itwDutyRoster: latestDutyRoster,
+                auswertungByType,
+                getAssignedValueFor
+            });
+
+            if (plans.length === 0) {
+                alert('Keine ITW-Betriebstage im aktuellen Monat gefunden.');
+                return;
+            }
+
+            const batchAssigns: { personId: number; personType: string; date: string; slotType: string }[] = [];
+            const nextLocalRoster = { ...(localRoster || {}) };
+            let updatedDays = 0;
+
+            for (const plan of plans) {
+                const date = plan.date;
+                const slotId = 'itw_row_4';
+                const curVal = getAssignedValueFor(date, slotId);
+                const nextVal = plan.proposedDoctor.value;
+                if (curVal === nextVal) continue;
+
+                updatedDays++;
+                pushUndoEntry({
+                    date,
+                    slotId,
+                    previousValue: curVal,
+                    nextValue: nextVal,
+                    ts: Date.now()
+                });
+
+                if (curVal) {
+                    const [curT, curIdStr] = curVal.split(':');
+                    const curPid = Number(curIdStr);
+                    const curPtype = curT === 'a' ? 'azubi' : (curT === 'd' ? 'doctor' : (curT === 'g' ? 'guest' : 'person'));
+                    const curKey = curPtype === 'person' ? `p_${curPid}` : (curPtype === 'azubi' ? `a_${curPid}` : (curPtype === 'guest' ? `g_${curPid}` : `d_${curPid}`));
+                    if (nextLocalRoster[curKey]?.[date]?.type === slotId) {
+                        nextLocalRoster[curKey] = {
+                            ...nextLocalRoster[curKey],
+                            [date]: { ...(nextLocalRoster[curKey][date] || {}), type: '' }
+                        };
+                    }
+                    batchAssigns.push({ personId: curPid, personType: curPtype, date, slotType: '' });
+                }
+
+                if (nextVal) {
+                    const [nextT, nextIdStr] = nextVal.split(':');
+                    const nextPid = Number(nextIdStr);
+                    const nextPtype = nextT === 'a' ? 'azubi' : (nextT === 'd' ? 'doctor' : (nextT === 'g' ? 'guest' : 'person'));
+                    const nextKey = nextPtype === 'person' ? `p_${nextPid}` : (nextPtype === 'azubi' ? `a_${nextPid}` : (nextPtype === 'guest' ? `g_${nextPid}` : `d_${nextPid}`));
+                    const currentPersonState = nextLocalRoster[nextKey] || {};
+                    nextLocalRoster[nextKey] = {
+                        ...currentPersonState,
+                        [date]: { ...(currentPersonState[date] || {}), type: slotId }
+                    };
+                    batchAssigns.push({ personId: nextPid, personType: nextPtype, date, slotType: slotId });
+                }
+            }
+
+            if (updatedDays === 0) {
+                alert('Alle ITW-Ärzte im aktuellen Monat sind bereits aktuell.');
+                return;
+            }
+
+            setLocalRoster(nextLocalRoster);
+            setForceUpdateCounter(prev => prev + 1);
+
+            for (const assign of batchAssigns) {
+                await (window as any).api.assignSlot(assign);
+            }
+
+            if (onRosterChanged) onRosterChanged();
+            alert(`${updatedDays} Tag${updatedDays === 1 ? '' : 'e'} in der ITW-Ärztezeile aktualisiert.`);
+        } catch (e) {
+            console.error('[MonthTabs] handleRefreshItwDoctors failed:', e);
+            alert('Fehler beim Aktualisieren der ITW-Ärzte.');
+        } finally {
+            setTimeout(() => setIsUpdating(false), 100);
+        }
+    }, [
+        canWrite,
+        isBusy,
+        year,
+        currentMonth,
+        department,
+        departmentName,
+        personnel,
+        allCombinedPersonnel,
+        itwPatternSeqs,
+        itwRotationPhases,
+        phaseOverrides,
+        phaseAssignments,
+        holidays,
+        localRoster,
+        roster,
+        itwDoctors,
+        itwDutyRoster,
+        auswertungByType,
+        getAssignedValueFor,
+        pushUndoEntry,
+        onRosterChanged
+    ]);
+
     const redoLastAssignmentChange = useCallback(async () => {
         if (!canWrite || isBusy) return;
         if (redoStack.length === 0) return;
@@ -2961,6 +3099,45 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                     <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
                                 </svg>
                                 ITW Automatik
+                            </button>
+                        )}
+                        {itwEnabled && (
+                            <button
+                                type="button"
+                                onClick={handleRefreshItwDoctors}
+                                disabled={!canWrite || isBusy}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    padding: '8px 16px',
+                                    background: 'transparent',
+                                    border: 'none',
+                                    borderBottom: '3px solid transparent',
+                                    fontSize: '14px',
+                                    fontWeight: 500,
+                                    color: (canWrite && !isBusy) ? '#6b7280' : '#9ca3af',
+                                    cursor: (canWrite && !isBusy) ? 'pointer' : 'not-allowed',
+                                    transition: 'all 0.2s ease'
+                                }}
+                                onMouseEnter={(e) => {
+                                    if (!canWrite || isBusy) return;
+                                    e.currentTarget.style.color = '#6d28d9';
+                                    e.currentTarget.style.borderBottomColor = '#7c3aed';
+                                    e.currentTarget.style.background = '#f5f3ff';
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.currentTarget.style.color = (canWrite && !isBusy) ? '#6b7280' : '#9ca3af';
+                                    e.currentTarget.style.borderBottomColor = 'transparent';
+                                    e.currentTarget.style.background = 'transparent';
+                                }}
+                                title="ITW-Ärztezeile anhand des aktuellen ITW-Dienstplans aktualisieren (ohne FzF/Ma zu verändern)"
+                            >
+                                <svg aria-hidden width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                                    <polyline points="21 3 21 9 15 9" />
+                                </svg>
+                                Ärzte aktualisieren
                             </button>
                         )}
                         
