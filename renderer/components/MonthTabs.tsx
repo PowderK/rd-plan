@@ -114,6 +114,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [ue50MonthlyMap, setUe50MonthlyMap] = useState<Record<number, boolean[]>>({});
     const [lpalMonthlyMap, setLpalMonthlyMap] = useState<Record<number, boolean[]>>({});
     const [taucherMonthlyMap, setTaucherMonthlyMap] = useState<Record<number, boolean[]>>({});
+    const [hlfbMonthlyMap, setHlfbMonthlyMap] = useState<Record<number, boolean[]>>({});
     const [featureTaucher, setFeatureTaucher] = useState<boolean>(true);
     const [featureAutoUe50, setFeatureAutoUe50] = useState<boolean>(true);
     // HLF-B Perioden und Prozentzahl für korrekte Berechnung
@@ -449,9 +450,15 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 const taucherSetting = await (window as any).api.getSetting('taucher_qualification_type');
                 if (taucherSetting) taucherQualName = String(taucherSetting);
 
+                let hlfbQualName = 'Fahrzeugführer HLF-B';
+                const hlfbSetting = await (window as any).api.getSetting('hlfb_qualification_type');
+                if (hlfbSetting) hlfbQualName = String(hlfbSetting);
+
                 const ue50Map: Record<number, boolean[]> = {};
                 const lpalMap: Record<number, boolean[]> = {};
                 const taucherMap: Record<number, boolean[]> = {};
+                const hlfbMap: Record<number, boolean[]> = {};
+                const hlfbPeriodsMap: Record<number, Array<{ startYM: string; endYM?: string }>> = {};
                 const combinedIds = new Set<number>();
                 const lpalOnlyIds = new Set<number>();
                 const candidateList = (allPersonnel && allPersonnel.length > 0) ? allPersonnel : ((personnelLookup && personnelLookup.length > 0) ? personnelLookup : personnel);
@@ -461,6 +468,15 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         const ue50Arr = Array(12).fill(false);
                         const lpalArr = Array(12).fill(false);
                         const taucherArr = Array(12).fill(false);
+                        const hlfbArr = Array(12).fill(false);
+                        const hlfbPeriodsForPerson = periods.filter((per: any) => per.active && per.qualType === hlfbQualName);
+                        const allHlfbPeriodsForPerson = periods.filter((per: any) => per.qualType === hlfbQualName);
+                        if (hlfbPeriodsForPerson.length > 0) {
+                            hlfbPeriodsMap[p.id] = hlfbPeriodsForPerson.map((per: any) => ({
+                                startYM: per.startYM,
+                                endYM: per.endYM || undefined
+                            }));
+                        }
                         for (let month = 0; month < 12; month++) {
                             const yearMonth = `${year}-${String(month + 1).padStart(2, '0')}`;
                             const hasUe50 = periods.some((per: any) =>
@@ -481,28 +497,41 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                 per.startYM <= yearMonth &&
                                 (!per.endYM || per.endYM >= yearMonth)
                             );
+                            const hasHlfb = hlfbPeriodsForPerson.some((per: any) =>
+                                per.startYM <= yearMonth &&
+                                (!per.endYM || per.endYM >= yearMonth)
+                            );
                             if (hasUe50) ue50Arr[month] = true;
                             if (hasLpal) lpalArr[month] = true;
                             if (hasTaucher) taucherArr[month] = true;
+                            if (hasHlfb) hlfbArr[month] = true;
                             if (hasUe50 || hasLpal) {
                                 combinedIds.add(p.id);
                                 if (hasLpal) lpalOnlyIds.add(p.id);
                             }
                         }
+                        const staticHlfb = p.fahrzeugfuehrerHLFB === 1 || p.fahrzeugfuehrerHLFB === true || (p as any).fahrzeugfuehrerHLFB === '1';
+                        if (allHlfbPeriodsForPerson.length === 0 && staticHlfb) {
+                            hlfbArr.fill(true);
+                        }
                         ue50Map[p.id] = ue50Arr;
                         lpalMap[p.id] = lpalArr;
                         taucherMap[p.id] = taucherArr;
+                        hlfbMap[p.id] = hlfbArr;
                         (p as any).ue50Monthly = (p as any).ue50Monthly || ue50Arr;
                         (p as any).lpalMonthly = (p as any).lpalMonthly || lpalArr;
                         (p as any).taucherMonthly = (p as any).taucherMonthly || taucherArr;
+                        (p as any).hlfbMonthly = hlfbArr;
                     } catch { }
                 }
                 setUe50MonthlyMap(ue50Map);
                 setLpalMonthlyMap(lpalMap);
                 setTaucherMonthlyMap(taucherMap);
+                setHlfbMonthlyMap(hlfbMap);
+                setHlfbPeriodsByPerson(hlfbPeriodsMap);
                 setUe50Ids(combinedIds);
                 setLpalIds(lpalOnlyIds);
-            } catch { setUe50Ids(new Set()); setLpalIds(new Set()); setUe50MonthlyMap({}); setLpalMonthlyMap({}); setTaucherMonthlyMap({}); }
+            } catch { setUe50Ids(new Set()); setLpalIds(new Set()); setUe50MonthlyMap({}); setLpalMonthlyMap({}); setTaucherMonthlyMap({}); setHlfbMonthlyMap({}); setHlfbPeriodsByPerson({}); }
         };
         loadUe50();
     }, [year, personnel, allPersonnel, personnelLookup]);
@@ -2111,7 +2140,11 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             }
 
             // 2. Calculate Targets using Shared Utility
-            const targetPersonnel = (allPersonnel && allPersonnel.length > 0) ? allPersonnel : personnel;
+            const baseTargetPersonnel = (allPersonnel && allPersonnel.length > 0) ? allPersonnel : personnel;
+            const targetPersonnel = baseTargetPersonnel.map(p => ({
+                ...p,
+                hlfbMonthly: hlfbMonthlyMap[p.id] || (p as any).hlfbMonthly,
+            }));
             const hlfbFactor = hlfbPercentage / 100;
             const combinedUe50MonthlyMap: Record<number, boolean[]> = {};
             for (const p of targetPersonnel) {
@@ -2523,7 +2556,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         (window as any).__sharedTargets = result;
         return result;
 
-    }, [year, roster, localRoster, personnel, allPersonnel, azubis, ue50Ids, ue50MonthlyMap, lpalMonthlyMap, taucherMonthlyMap, auswertungByType,
+    }, [year, roster, localRoster, personnel, allPersonnel, azubis, ue50Ids, ue50MonthlyMap, lpalMonthlyMap, taucherMonthlyMap, hlfbMonthlyMap, auswertungByType,
         rtwVehicles, nefVehicles, rtwActivations, nefActivations, rtwVehiclePeriods, nefVehiclePeriods, department,
         deptPatternSeqs, hlfbPeriodsByPerson, hlfbPercentage, shiftTransfers, currentMonth, holidays,
         weekendFridayDay, weekendFridayNight, weekendSaturdayDay, weekendSaturdayNight, weekendSundayDay, weekendSundayNight,
@@ -4071,7 +4104,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             return dy - effectiveYearSoll + carryover;
                                         })();
                                         const teilzeit = Number((p as any).teilzeit ?? 100) || 100;
-                                        const hlfb = (p as any).fahrzeugfuehrerHLFB === 1;
+                                        const hlfb = hlfbMonthlyMap[p.id] ? !!hlfbMonthlyMap[p.id][currentMonth] : ((p as any).hlfbMonthly ? !!(p as any).hlfbMonthly[currentMonth] : (p as any).fahrzeugfuehrerHLFB === 1);
                                         const ue50 = (p as any).ue50Monthly ? !!(p as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[p.id]?.[currentMonth];
                                         const lpal = (p as any).lpalMonthly ? !!(p as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[p.id]?.[currentMonth];
                                         const taucher = featureTaucher ? ((p as any).taucherMonthly ? !!(p as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[p.id]?.[currentMonth]) : false;
@@ -4636,7 +4669,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             return dy - effectiveYearSoll + carryover;
                                         })();
                                         const teilzeit = Number((p as any).teilzeit ?? 100) || 100;
-                                        const hlfb = (p as any).fahrzeugfuehrerHLFB === 1;
+                                        const hlfb = hlfbMonthlyMap[p.id] ? !!hlfbMonthlyMap[p.id][currentMonth] : ((p as any).hlfbMonthly ? !!(p as any).hlfbMonthly[currentMonth] : (p as any).fahrzeugfuehrerHLFB === 1);
                                         const ue50 = (p as any).ue50Monthly ? !!(p as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[p.id]?.[currentMonth];
                                         const lpal = (p as any).lpalMonthly ? !!(p as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[p.id]?.[currentMonth];
                                         const taucher = featureTaucher ? ((p as any).taucherMonthly ? !!(p as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[p.id]?.[currentMonth]) : false;
