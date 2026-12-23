@@ -1057,12 +1057,18 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
             name TEXT NOT NULL,
             date TEXT NOT NULL,
             end_date TEXT,
-            remark TEXT
+            remark TEXT,
+            department TEXT DEFAULT '1. Abteilung'
         )
     `);
     await db.exec(`CREATE INDEX IF NOT EXISTS idx_guests_date ON guests(date)`);
     try {
         await db.exec(`ALTER TABLE guests ADD COLUMN end_date TEXT`);
+    } catch (e) {
+        // column already exists
+    }
+    try {
+        await db.exec(`ALTER TABLE guests ADD COLUMN department TEXT DEFAULT '1. Abteilung'`);
     } catch (e) {
         // column already exists
     }
@@ -4159,19 +4165,32 @@ export const setItwDutyRosterEntry = async (db: AsyncDB, entry: { personId: numb
 };
 
 // --- Guests Management ---
-export const getGuestsForDate = async (db: AsyncDB, date: string) => {
+export const getGuestsForDate = async (db: AsyncDB, date: string, department?: string) => {
+    if (department && department !== 'all') {
+        return await db.all(
+            "SELECT * FROM guests WHERE (date = ? OR (end_date IS NOT NULL AND end_date != '' AND date <= ? AND ? <= end_date)) AND COALESCE(department, '1. Abteilung') = ? ORDER BY id ASC",
+            [date, date, date, department]
+        );
+    }
     return await db.all('SELECT * FROM guests WHERE date = ? OR (end_date IS NOT NULL AND end_date != \'\' AND date <= ? AND ? <= end_date) ORDER BY id ASC', [date, date, date]);
 };
 
-export const addGuest = async (db: AsyncDB, guest: { name: string, date: string, end_date?: string, endDate?: string, remark?: string }) => {
+export const addGuest = async (db: AsyncDB, guest: { name: string, date: string, end_date?: string, endDate?: string, remark?: string, department?: string }) => {
     const end = guest.end_date || guest.endDate || null;
+    const dept = guest.department || '1. Abteilung';
     return await db.run(
-        'INSERT INTO guests (name, date, end_date, remark) VALUES (?, ?, ?, ?)',
-        [guest.name, guest.date, end, guest.remark || '']
+        'INSERT INTO guests (name, date, end_date, remark, department) VALUES (?, ?, ?, ?, ?)',
+        [guest.name, guest.date, end, guest.remark || '', dept]
     );
 };
 
-export const getAllGuests = async (db: AsyncDB) => {
+export const getAllGuests = async (db: AsyncDB, department?: string) => {
+    if (department && department !== 'all') {
+        return await db.all(
+            "SELECT * FROM guests WHERE COALESCE(department, '1. Abteilung') = ? ORDER BY date DESC, id DESC",
+            [department]
+        );
+    }
     return await db.all('SELECT * FROM guests ORDER BY date DESC, id DESC');
 };
 

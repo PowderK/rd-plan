@@ -518,10 +518,10 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
 
   const loadGuests = useCallback(async () => {
     try {
-      const list = await (window as any).api.getAllGuests();
+      const list = await (window as any).api.getAllGuests(departmentName);
       setGuests(list || []);
     } catch(e) {}
-  }, []);
+  }, [departmentName]);
 
   const loadRoles = useCallback(async () => {
     try {
@@ -1527,7 +1527,8 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
             date: dt,
             end_date: item.end_date || item.endDate || item.Enddatum || '',
             name,
-            remark: item.remark || item.Bemerkung || ''
+            remark: item.remark || item.Bemerkung || '',
+            department: departmentName || '1. Abteilung'
           });
           insertedCount++;
         }

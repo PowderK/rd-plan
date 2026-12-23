@@ -190,10 +190,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
 
     const loadGuests = useCallback(async () => {
         try {
-            const list = await (window as any).api.getAllGuests?.();
+            const list = await (window as any).api.getAllGuests?.(departmentName);
             setGuests(Array.isArray(list) ? list : []);
         } catch(e) {}
-    }, []);
+    }, [departmentName]);
 
     useEffect(() => {
         loadGuests();
@@ -5185,7 +5185,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                     if (!(window as any).api.addGuest) {
                                         throw new Error("api.addGuest ist nicht definiert. Bitte starte die App komplett neu (nicht nur Reload), da preload.ts aktualisiert wurde.");
                                     }
-                                    await (window as any).api.addGuest({ date: newGuestDate, endDate: newGuestEndDate, name: newGuestName, remark: newGuestRemark });
+                                    await (window as any).api.addGuest({ date: newGuestDate, endDate: newGuestEndDate, name: newGuestName, remark: newGuestRemark, department: departmentName || '1. Abteilung' });
                                     setShowGuestModal(false);
                                 } catch (err: any) {
                                     alert('Fehler beim Speichern: ' + (err.message || err.toString()));
