@@ -2327,8 +2327,13 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                                 const list = await (window as any).api.getPersonnelList?.(true, undefined, selectedDepartment) || [];
                                 let updated = 0;
                                 for (const p of list) {
-                                  if (p && p.old_rtw_years != null) {
-                                    await (window as any).api.updatePerson({ ...p, oldRtwYears: null, oldRtwStartYear: p.old_rtw_start_year ?? null });
+                                  if (p && (p.old_rtw_years != null || p.oldRtwYears != null)) {
+                                    await (window as any).api.updatePerson({
+                                      ...p,
+                                      oldRtwYears: null,
+                                      old_rtw_years: null,
+                                      oldRtwStartYear: p.old_rtw_start_year ?? null,
+                                    });
                                     updated++;
                                   }
                                 }

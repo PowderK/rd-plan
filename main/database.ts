@@ -1212,9 +1212,10 @@ export const addPersonnel = async (db: AsyncDB, person: any) => {
     const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
     const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
     const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
-    const rawYearsOld = oldRtwYears ?? person.old_rtw_years;
+    const rawYearsOld = oldRtwYears !== undefined ? oldRtwYears : person.old_rtw_years;
     const yearsOld = rawYearsOld != null ? Math.max(1, Number(rawYearsOld) || 1) : null;
-    const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
+    const rawStartYearOld = oldRtwStartYear !== undefined ? oldRtwStartYear : person.old_rtw_start_year;
+    const startYearOld = rawStartYearOld != null ? Number(rawStartYearOld) : null;
 
     return await db.run(
         'INSERT INTO personnel (name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, old_rtw_shifts, old_rtw_shifts_tag, old_rtw_shifts_nacht, old_rtw_years, old_rtw_start_year, department, birthDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -1228,9 +1229,10 @@ export const updatePersonnel = async (db: AsyncDB, person: any) => {
     const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
     const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
     const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
-    const rawYearsOld = oldRtwYears ?? person.old_rtw_years;
+    const rawYearsOld = oldRtwYears !== undefined ? oldRtwYears : person.old_rtw_years;
     const yearsOld = rawYearsOld != null ? Math.max(1, Number(rawYearsOld) || 1) : null;
-    const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
+    const rawStartYearOld = oldRtwStartYear !== undefined ? oldRtwStartYear : person.old_rtw_start_year;
+    const startYearOld = rawStartYearOld != null ? Number(rawStartYearOld) : null;
 
     await db.run(
         'UPDATE personnel SET name = ?, vorname = ?, active = ?, teilzeit = ?, fahrzeugfuehrer = ?, fahrzeugfuehrerHLFB = ?, nef = ?, itwMaschinist = ?, itwFahrzeugfuehrer = ?, personnelNumber = ?, roleId = ?, old_rtw_shifts = ?, old_rtw_shifts_tag = ?, old_rtw_shifts_nacht = ?, old_rtw_years = ?, old_rtw_start_year = ?, department = ?, birthDate = ? WHERE id = ?',
