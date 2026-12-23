@@ -1938,6 +1938,7 @@ export const getAzubiList = async (db: AsyncDB, department?: string, includeInac
     // Für jeden Azubi das aktuelle Lehrjahr und den Aktivitätsstatus aus den Zeiträumen berechnen
     for (const azubi of azubis) {
         const periods = await db.all('SELECT * FROM azubi_periods WHERE azubi_id = ? ORDER BY start_date ASC', [azubi.id]);
+        azubi.periods = periods;
 
         // Finde den aktuellen Zeitraum
         const currentPeriod = periods.find((period: any) => {
@@ -1984,6 +1985,7 @@ export const getAzubi = async (db: AsyncDB, id: number) => {
     const currentDate = new Date();
     const currentDateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
     const periods = await db.all('SELECT * FROM azubi_periods WHERE azubi_id = ? ORDER BY start_date ASC', [id]);
+    azubi.periods = periods;
 
     // Finde den aktuellen Zeitraum
     const currentPeriod = periods.find((period: any) => {

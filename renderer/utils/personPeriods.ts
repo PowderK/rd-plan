@@ -160,3 +160,76 @@ export function isApproachingFiftiethBirthday(
   };
 }
 
+export type AzubiPeriodRow = {
+  start_date?: string;
+  startDate?: string;
+  end_date?: string | null;
+  endDate?: string | null;
+  lehrjahr?: number | string | null;
+};
+
+/**
+ * Ermittelt das Lehrjahr eines Azubis für ein konkretes Planungsdatum (YYYY-MM-DD).
+ * Fällt auf azubi.lehrjahr zurück, wenn keine Perioden vorhanden sind oder kein Zeitraum das Datum abdeckt.
+ */
+export function getAzubiLehrjahrForDate(
+  azubi: { lehrjahr?: number; periods?: AzubiPeriodRow[] },
+  dateStr: string
+): number {
+  const periods = Array.isArray(azubi?.periods) ? azubi.periods : [];
+  if (periods.length === 0 || !dateStr) {
+    return Number(azubi?.lehrjahr) || 1;
+  }
+  const iso = String(dateStr).slice(0, 10);
+  const matching = periods.find((p) => {
+    const start = String(p.start_date || p.startDate || '').slice(0, 10);
+    const end = String(p.end_date || p.endDate || '').slice(0, 10);
+    if (!start) return false;
+    return iso >= start && (!end || iso <= end);
+  });
+  if (matching && matching.lehrjahr != null && Number(matching.lehrjahr) > 0) {
+    return Number(matching.lehrjahr);
+  }
+  return Number(azubi?.lehrjahr) || 1;
+}
+
+/**
+ * Ermittelt das Lehrjahr eines Azubis für einen Planungsmonat (0-basierter monthIndex).
+ * Verwendet den ersten Tag des Monats (z. B. 2026-08-01 für August 2026).
+ */
+export function getAzubiLehrjahrForMonth(
+  azubi: { lehrjahr?: number; periods?: AzubiPeriodRow[] },
+  year: number,
+  monthIndex: number
+): number {
+  const periods = Array.isArray(azubi?.periods) ? azubi.periods : [];
+  if (periods.length === 0) {
+    return Number(azubi?.lehrjahr) || 1;
+  }
+  const firstDay = `${year}-${String(monthIndex + 1).padStart(2, '0')}-01`;
+  const lastDayDate = new Date(Date.UTC(year, monthIndex + 1, 0));
+  const lastDay = lastDayDate.toISOString().slice(0, 10);
+
+  // Zuerst exakten Treffer am Monatsanfang prüfen
+  const atStart = periods.find((p) => {
+    const start = String(p.start_date || p.startDate || '').slice(0, 10);
+    const end = String(p.end_date || p.endDate || '').slice(0, 10);
+    return !!start && firstDay >= start && (!end || firstDay <= end);
+  });
+  if (atStart && atStart.lehrjahr != null && Number(atStart.lehrjahr) > 0) {
+    return Number(atStart.lehrjahr);
+  }
+
+  // Fallback: falls der Zeitraum erst innerhalb des Monats beginnt (z. B. Mitte August)
+  const inMonth = periods.find((p) => {
+    const start = String(p.start_date || p.startDate || '').slice(0, 10);
+    const end = String(p.end_date || p.endDate || '').slice(0, 10);
+    return !!start && start <= lastDay && (!end || end >= firstDay);
+  });
+  if (inMonth && inMonth.lehrjahr != null && Number(inMonth.lehrjahr) > 0) {
+    return Number(inMonth.lehrjahr);
+  }
+
+  return Number(azubi?.lehrjahr) || 1;
+}
+

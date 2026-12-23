@@ -10,7 +10,7 @@ import { BUILD_INFO } from '../buildInfo';
 import { useAuth } from '../contexts/AuthContext';
 import { buildVehicleActivationMap } from '../utils/calculation';
 import { rosterReleasedSettingKey } from '../utils/rosterRelease';
-import { qualificationAppliesInMonth, isMonthAfterFiftiethBirthday } from '../utils/personPeriods';
+import { qualificationAppliesInMonth, isMonthAfterFiftiethBirthday, getAzubiLehrjahrForMonth } from '../utils/personPeriods';
 
 interface Person {
   id: number;
@@ -834,7 +834,7 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
 
   const allRows: Row[] = [
     ...visiblePersonnel.map(p => ({ id: `p_${p.id}`, origId: p.id, name: p.name, vorname: p.vorname, isAzubi: false })),
-    ...visibleAzubis.map(a => ({ id: `a_${a.id}`, origId: a.id, name: a.name, vorname: a.vorname, isAzubi: true, lehrjahr: a.lehrjahr }))
+    ...visibleAzubis.map(a => ({ id: `a_${a.id}`, origId: a.id, name: a.name, vorname: a.vorname, isAzubi: true, lehrjahr: getAzubiLehrjahrForMonth(a, year, currentMonth) }))
   ];
   // Sortiere Azubis nach Lehrjahr, Personal bleibt oben
   allRows.sort((a, b) => {
@@ -2351,7 +2351,7 @@ const DutyRoster: React.FC<{ departmentName?: string }> = ({ departmentName }) =
             year={year}
             personnel={[
               ...personnel.map(p => ({ id: `p_${p.id}`, name: p.name, vorname: p.vorname, isAzubi: false })),
-              ...filteredAzubis.map(a => ({ id: `a_${a.id}`, name: a.name, vorname: a.vorname, isAzubi: true, lehrjahr: a.lehrjahr }))
+              ...filteredAzubis.map(a => ({ id: `a_${a.id}`, name: a.name, vorname: a.vorname, isAzubi: true, lehrjahr: getAzubiLehrjahrForMonth(a, year, importTableMonth ?? currentMonth) }))
             ]}
             onImport={handleImportTableImport}
             onCancel={handleImportTableCancel}

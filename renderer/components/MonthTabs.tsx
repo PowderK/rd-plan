@@ -5,7 +5,7 @@ import { calculateYearEndCarryovers } from '../utils/carryoverCalculator';
 import { rosterReleasedSettingKey } from '../utils/rosterRelease';
 import { isVehicleActiveOnDate } from '../utils/vehiclePeriods';
 import { parseItwDay, normalizeDeptCode, getDeptColorScheme } from '../utils/itwPatternUtils';
-import { isTurnedFiftyOnDate } from '../utils/personPeriods';
+import { isTurnedFiftyOnDate, getAzubiLehrjahrForDate } from '../utils/personPeriods';
 import styles from './MonthTabs.module.css';
 import { Kontrollkasten } from './Kontrollkasten';
 import { AzubiAutoAssignDialog, ShiftSummary, ProposedAssignment, ConflictAzubi } from './AzubiAutoAssignDialog';
@@ -1745,17 +1745,18 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 const conflicts: ConflictAzubi[] = [];
 
                 candidates.forEach(a => {
-                    if (a.lehrjahr >= 2) {
+                    const lj = getAzubiLehrjahrForDate(a, DateStr);
+                    if (lj >= 2) {
                         if (availableMaSlots.length > 0) {
-                            assignments.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: a.lehrjahr, proposedSlot: availableMaSlots.shift()! });
+                            assignments.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: lj, proposedSlot: availableMaSlots.shift()! });
                         } else {
-                            conflicts.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: a.lehrjahr, reason: 'Keine Maschinisten-Plätze mehr frei.' });
+                            conflicts.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: lj, reason: 'Keine Maschinisten-Plätze mehr frei.' });
                         }
                     } else {
                         if (availableAzSlots.length > 0) {
-                            assignments.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: a.lehrjahr, proposedSlot: availableAzSlots.shift()! });
+                            assignments.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: lj, proposedSlot: availableAzSlots.shift()! });
                         } else {
-                            conflicts.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: a.lehrjahr, reason: 'Keine regulären Azubi-Plätze mehr frei.' });
+                            conflicts.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: lj, reason: 'Keine regulären Azubi-Plätze mehr frei.' });
                         }
                     }
                 });

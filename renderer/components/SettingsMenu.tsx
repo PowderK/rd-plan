@@ -2308,6 +2308,34 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                           <span style={{ fontSize: '0.85em', color: '#475569' }}>
                             Jahr(e) (kann pro Mitarbeiter individuell angepasst werden)
                           </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const years = Math.max(1, Math.min(10, Number(oldRtwDefaultYears) || 1));
+                              const confirmed = window.confirm(
+                                `Soll die Standard-Aufteilung von ${years} Jahr(en) für alle Kollegen der ${selectedDepartment} übernommen werden? Bestehende individuelle Ausnahmen werden zurückgesetzt.`
+                              );
+                              if (!confirmed) return;
+                              try {
+                                await (window as any).api.setSetting(`old_rtw_default_years_${selectedDepartment}`, String(years));
+                                const list = await (window as any).api.getPersonnelList?.(true, undefined, selectedDepartment) || [];
+                                let updated = 0;
+                                for (const p of list) {
+                                  if (p && p.old_rtw_years != null) {
+                                    await (window as any).api.updatePerson({ ...p, oldRtwYears: null, oldRtwStartYear: p.old_rtw_start_year ?? null });
+                                    updated++;
+                                  }
+                                }
+                                alert(`Standard-Aufteilung (${years} Jahr(e)) wurde gespeichert und für ${updated} Kollegen der ${selectedDepartment} übernommen.`);
+                              } catch (err) {
+                                console.error('Fehler beim Übernehmen der Standard-Aufteilung:', err);
+                                alert('Fehler beim Übernehmen der Standard-Aufteilung.');
+                              }
+                            }}
+                            style={{ padding: '4px 10px', fontSize: '0.82em', borderRadius: 4, border: '1px solid #94a3b8', background: '#fff', cursor: 'pointer', color: '#1e293b' }}
+                          >
+                            Für alle Kollegen übernehmen
+                          </button>
                         </div>
                       )}
                     </label>
