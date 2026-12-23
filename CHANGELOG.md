@@ -2,6 +2,19 @@
 
 - automated build
 
+## v1.7.1 (Build 1611) - 2026-12-23
+
+### Neu & Verbessert
+- **Dynamische Nachtdienstquote** (`feature_dynamic_night_quota_<Abteilung>`): Abteilungsspezifische Berechnung der Nachtdienstquote aus dem tatsächlichen RTW-/NEF-Jahresbedarf (ITW bleibt Tag-Dienst und reduziert nicht das Nacht-Soll), integriert in Kontrollkasten-Waage, Tooltip und *„Wer ist dran?“*.
+- **ITW-Ärzte aktualisieren**: Neuer Button neben *ITW Automatik* aktualisiert gezielt die Arzt-Zeile (`itw_row_4`) aus dem aktuellen ITW-Dienstplan (inkl. Undo).
+- **Gäste nach Abteilung getrennt**: Neue Spalte `guests.department` (inkl. automatischer Migration in `DatabaseManager`), Filterung in Personal, Einteilung und Werte-Übersicht.
+- **Azubi-Lehrjahre & Dialog**: Lehrjahr wird nun passend zum Planungsmonat/-datum ermittelt; `editAzubi`-Dialog vergrößert und neu strukturiert; Azubi-Übersicht zeigt farbliche Zeitraum-Badges statt separater Lehrjahr-Spalte.
+- **Starter (`start.ps1`)**: Prüft nun neben `Version` auch `Build` aus `version.json` / `build-info.json`, damit lokale App-Caches auch bei neuer Build-Nummer mit gleicher Version aktualisiert werden.
+
+### Behoben
+- **HLF-B & Gäste in `MonthTabs`**: HLF-B-Qualifikationszeiträume werden im Kontrollkasten identisch zur Wertetabelle geladen; Gast-Einträge (`g_*`) werden nicht mehr fälschlich als Azubis gezählt (abgesichert durch neuen Konsistenztest).
+- **Alte RTW-Schichten Standard-Aufteilung**: `updatePersonnel` überschreibt explizites `null` nicht mehr per `??`; `SettingsMenu` erfasst beim Zurücksetzen nun auch Kolleg:innen mit zukünftigem Startdatum (`2027-01-01`).
+
 ## v1.7.0 (Builds 1600–1609+) - 2026-12-20
 
 ### Neu & Verbessert
