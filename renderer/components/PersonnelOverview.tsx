@@ -2074,7 +2074,55 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
             )}
 
             {/* Azubis Tab */}
-            {activeTab === 'azubis' && (
+            {activeTab === 'azubis' && (() => {
+              const getLehrjahrBadgeStyle = (lj: number): React.CSSProperties => {
+                if (lj >= 3) {
+                  return { background: '#dcfce7', color: '#166534', border: '1px solid #86efac' };
+                }
+                if (lj === 2) {
+                  return { background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' };
+                }
+                return { background: '#dbeafe', color: '#1e40af', border: '1px solid #93c5fd' };
+              };
+
+              const renderPeriodBadges = (periods: AzubiPeriod[]) => {
+                if (!periods || periods.length === 0) {
+                  return <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Keine Zeiträume definiert</span>;
+                }
+                const sorted = [...periods].sort((x, y) => String(x.start_date).localeCompare(String(y.start_date)));
+                return (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {sorted.map((p, idx) => {
+                      const lj = Number(p.lehrjahr) || 1;
+                      const badgeStyle = getLehrjahrBadgeStyle(lj);
+                      const startStr = new Date(p.start_date).toLocaleDateString('de-DE');
+                      const endStr = new Date(p.end_date).toLocaleDateString('de-DE');
+                      return (
+                        <span
+                          key={p.id ?? idx}
+                          title={p.description ? `${lj}. Lehrjahr: ${p.description}` : `${lj}. Lehrjahr`}
+                          style={{
+                            ...badgeStyle,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            fontSize: '12px',
+                            fontWeight: 500,
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          <strong style={{ fontWeight: 700 }}>{lj}. Lj.</strong>
+                          <span>{startStr} – {endStr}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                );
+              };
+
+              return (
               <div>
                 {/* Azubis: Buttons unter der Tabelle */}
                 <table className={styles.table}>
@@ -2082,8 +2130,7 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                     <tr className={styles.thead}>
                       <th>Name</th>
                       <th>Vorname</th>
-                      <th className={styles.narrow}>Lehrjahr</th>
-                      <th>Zeiträume</th>
+                      <th>Zeiträume &amp; Lehrjahr</th>
                       <th style={{ width: 90 }} className={styles.center}>Status</th>
                       <th className={styles.center}>Aktionen</th>
                     </tr>
@@ -2093,9 +2140,6 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                       const isOver = dragContext === 'azubi' && dragOverId === a.id;
                       const rowClass = [styles.row, selectedAzubiId === a.id ? styles.selected : '', isOver && dragPosition === 'above' ? styles.dropAbove : '', isOver && dragPosition === 'below' ? styles.dropBelow : ''].filter(Boolean).join(' ');
                       const periods = azubiPeriods[a.id] || [];
-                      const periodsText = periods.length > 0
-                        ? periods.map(p => `${new Date(p.start_date).toLocaleDateString('de-DE', { month: '2-digit', year: 'numeric' })} - ${new Date(p.end_date).toLocaleDateString('de-DE', { month: '2-digit', year: 'numeric' })} `).join(', ')
-                        : 'Keine Zeiträume definiert';
 
                       return (
                         <tr key={a.id}
@@ -2109,9 +2153,8 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                           style={{ cursor: editingAzubis ? 'default' : 'move' }}>
                           <td>{editingAzubis ? <input value={a.name} onChange={e => updateAzubiField(a.id, 'name', e.target.value)} /> : a.name}</td>
                           <td>{editingAzubis ? <input value={a.vorname} onChange={e => updateAzubiField(a.id, 'vorname', e.target.value)} /> : a.vorname}</td>
-                          <td>{editingAzubis ? <input type="number" className={styles.narrow} value={a.lehrjahr} onChange={e => updateAzubiField(a.id, 'lehrjahr', Number(e.target.value))} /> : a.lehrjahr}</td>
-                          <td style={{ fontSize: '0.9em', color: periods.length > 0 ? '#333' : '#999', maxWidth: '200px', wordWrap: 'break-word' }}>
-                            {periodsText}
+                          <td style={{ fontSize: '0.9em', color: periods.length > 0 ? '#333' : '#999' }}>
+                            {renderPeriodBadges(periods)}
                           </td>
                           <td className={styles.center}>
                             <span
@@ -2177,8 +2220,7 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                         <tr className={styles.thead} style={{ color: '#666' }}>
                           <th>Name</th>
                           <th>Vorname</th>
-                          <th className={styles.narrow}>Lehrjahr</th>
-                          <th>Zeiträume</th>
+                          <th>Zeiträume &amp; Lehrjahr</th>
                           <th style={{ width: 90 }} className={styles.center}>Status</th>
                           <th className={styles.center}>Aktionen</th>
                         </tr>
@@ -2188,9 +2230,6 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                           const selected = selectedAzubiId === a.id;
                           const rowClass = [styles.row, selected ? styles.selected : ''].filter(Boolean).join(' ');
                           const periods = azubiPeriods[a.id] || [];
-                          const periodsText = periods.length > 0
-                            ? periods.map(p => `${new Date(p.start_date).toLocaleDateString('de-DE', { month: '2-digit', year: 'numeric' })} - ${new Date(p.end_date).toLocaleDateString('de-DE', { month: '2-digit', year: 'numeric' })} `).join(', ')
-                            : 'Keine Zeiträume definiert';
 
                           return (
                             <tr
@@ -2201,9 +2240,8 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                             >
                               <td>{a.name}</td>
                               <td>{a.vorname}</td>
-                              <td className={styles.narrow}>{a.lehrjahr}</td>
-                              <td style={{ fontSize: '0.9em', color: '#999', maxWidth: '200px', wordWrap: 'break-word' }}>
-                                {periodsText}
+                              <td style={{ fontSize: '0.9em', color: '#999' }}>
+                                {renderPeriodBadges(periods)}
                               </td>
                               <td className={styles.center}>
                                 <span
@@ -2274,7 +2312,8 @@ const PersonnelOverview: React.FC<PersonnelOverviewProps & { departmentName?: st
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             {/* Ärzte Tab */}
             {itwEnabled && activeTab === 'ärzte' && (
