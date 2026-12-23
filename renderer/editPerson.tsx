@@ -482,6 +482,7 @@ const EditPerson: React.FC = () => {
   const [oldRtwShiftsTag, setOldRtwShiftsTag] = useState<number>(0);
   const [oldRtwShiftsNacht, setOldRtwShiftsNacht] = useState<number>(0);
   const [oldRtwYears, setOldRtwYears] = useState<number>(1);
+  const [oldRtwDefaultYears, setOldRtwDefaultYears] = useState<number>(1);
   const [oldRtwStartYear, setOldRtwStartYear] = useState<number>(() => (window as any).rdPlanYear || new Date().getFullYear());
   const [showOldRtwShiftsFeature, setShowOldRtwShiftsFeature] = useState(false);
   const [showOldRtwCalcFeature, setShowOldRtwCalcFeature] = useState(false);
@@ -547,6 +548,7 @@ const EditPerson: React.FC = () => {
           setOldRtwShiftsNacht(normNacht);
           const defYearsSetting = await (window as any).api.getSetting(`old_rtw_default_years_${person.department || department || '1. Abteilung'}`);
           const defYears = Math.max(1, Number(defYearsSetting) || 1);
+          setOldRtwDefaultYears(defYears);
           const hasCustomYears = person.old_rtw_years != null && !(Number(person.old_rtw_years) === 1 && person.old_rtw_start_year == null);
           setOldRtwYears(hasCustomYears ? Math.max(1, Number(person.old_rtw_years) || defYears) : defYears);
           if (person.old_rtw_start_year) {
@@ -731,7 +733,10 @@ const EditPerson: React.FC = () => {
         oldRtwShifts: oldRtwShifts,
         oldRtwShiftsTag,
         oldRtwShiftsNacht,
-        oldRtwYears: Math.max(1, Number(oldRtwYears) || 1),
+        oldRtwYears: (() => {
+          const normalized = Math.max(1, Number(oldRtwYears) || 1);
+          return normalized === oldRtwDefaultYears ? null : normalized;
+        })(),
         oldRtwStartYear: oldRtwShifts !== 0 || oldRtwShiftsTag > 0 || oldRtwShiftsNacht > 0 ? oldRtwStartYear : null
       });
       if (showYearCarryoverFeature && (window as any).api?.setYearCarryover) {
@@ -1514,7 +1519,10 @@ const EditPerson: React.FC = () => {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10, alignItems: 'center' }}>
                     <div>
                       <label style={{ fontSize: 12, display: 'block', marginBottom: 4, color: '#166534', fontWeight: 500 }}>
-                        Aufteilen auf (Jahre):
+                        Aufteilen auf (Jahre):{' '}
+                        <span style={{ fontWeight: 400, color: '#15803d' }}>
+                          {oldRtwYears === oldRtwDefaultYears ? '(Abteilungs-Standard)' : '(Individuell)'}
+                        </span>
                       </label>
                       <input
                         type="number"

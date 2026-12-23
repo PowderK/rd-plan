@@ -218,9 +218,9 @@ export interface DatabaseAdapter {
   deleteYearCarryover(personId: number, year: number): Promise<void>;
 
   // Guests
-  getGuestsForDate(date: string): Promise<any[]>;
-  getAllGuests(): Promise<any[]>;
-  addGuest(guest: { date: string; end_date?: string; endDate?: string; name: string; remark: string }): Promise<void>;
+  getGuestsForDate(date: string, department?: string): Promise<any[]>;
+  getAllGuests(department?: string): Promise<any[]>;
+  addGuest(guest: { date: string; end_date?: string; endDate?: string; name: string; remark: string; department?: string }): Promise<void>;
   deleteGuest(id: number): Promise<void>;
 
   // Audit Logs
@@ -1237,17 +1237,17 @@ class SQLiteAdapter implements DatabaseAdapter {
   }
 
   // Guests
-  async getGuestsForDate(date: string) {
+  async getGuestsForDate(date: string, department?: string) {
     const { getGuestsForDate } = await import('./database');
-    return getGuestsForDate(this.db, date);
+    return getGuestsForDate(this.db, date, department);
   }
 
-  async getAllGuests() {
+  async getAllGuests(department?: string) {
     const { getAllGuests } = await import('./database');
-    return getAllGuests(this.db);
+    return getAllGuests(this.db, department);
   }
 
-  async addGuest(guest: { date: string; end_date?: string; endDate?: string; name: string; remark: string }) {
+  async addGuest(guest: { date: string; end_date?: string; endDate?: string; name: string; remark: string; department?: string }) {
     const { addGuest } = await import('./database');
     return addGuest(this.db, guest);
   }
@@ -1812,6 +1812,14 @@ export class DatabaseManager {
     }
     if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_shifts')) {
       await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_shifts INTEGER DEFAULT NULL");
+    }
+
+    // Migration: add 'department' column to guests if missing
+    const guestsCols = await db.all("PRAGMA table_info('guests')");
+    if (guestsCols.length > 0 && !guestsCols.some((c: any) => c.name === 'department')) {
+      console.log('[DatabaseManager] Adding department to guests');
+      await db.exec("ALTER TABLE guests ADD COLUMN department TEXT DEFAULT '1. Abteilung'");
+      await db.exec("UPDATE guests SET department = '1. Abteilung' WHERE department IS NULL");
     }
     if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_tag')) {
       await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_tag INTEGER DEFAULT 0");
@@ -2745,7 +2753,8 @@ export class DatabaseManager {
             name TEXT NOT NULL,
             date TEXT NOT NULL,
             end_date TEXT,
-            remark TEXT
+            remark TEXT,
+            department TEXT DEFAULT '1. Abteilung'
         );
         CREATE INDEX IF NOT EXISTS idx_guests_date ON guests(date);
 

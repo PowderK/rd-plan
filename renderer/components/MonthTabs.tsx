@@ -1,11 +1,11 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { buildVehicleActivationMap, calculateTargets, flattenRosterForCalculation, calcOldRtwShiftProgress, calcMonthlyOldRtwShiftProgress, OldRtwShiftProgress, MonthlyOldRtwShiftProgress, resolveOldRtwShareForYear } from '../utils/calculation';
+import { buildVehicleActivationMap, calculateTargets, computeDeptShiftsPerMonth, computeDynamicNightQuota, flattenRosterForCalculation, calcOldRtwShiftProgress, calcMonthlyOldRtwShiftProgress, OldRtwShiftProgress, MonthlyOldRtwShiftProgress, resolveOldRtwShareForYear } from '../utils/calculation';
 import { calculateYearEndCarryovers } from '../utils/carryoverCalculator';
 import { rosterReleasedSettingKey } from '../utils/rosterRelease';
 import { isVehicleActiveOnDate } from '../utils/vehiclePeriods';
 import { parseItwDay, normalizeDeptCode, getDeptColorScheme } from '../utils/itwPatternUtils';
-import { isTurnedFiftyOnDate } from '../utils/personPeriods';
+import { isTurnedFiftyOnDate, getAzubiLehrjahrForDate } from '../utils/personPeriods';
 import styles from './MonthTabs.module.css';
 import { Kontrollkasten } from './Kontrollkasten';
 import { AzubiAutoAssignDialog, ShiftSummary, ProposedAssignment, ConflictAzubi } from './AzubiAutoAssignDialog';
@@ -77,6 +77,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [nefVehicles, setNefVehicles] = useState<{ id: number; name: string; occupancy_mode?: '24h' | 'tag'; category?: string }[]>([]);
     const [itwEnabled, setItwEnabled] = useState<boolean>(false);
     const [featureItwCountAsTag, setFeatureItwCountAsTag] = useState<boolean>(false);
+    const [featureDynamicNightQuota, setFeatureDynamicNightQuota] = useState<boolean>(false);
     const [shiftTypes, setShiftTypes] = useState<{ id: number, code: string, description: string }[]>([]);
     const [auswertungByType, setAuswertungByType] = useState<Record<string, 'off' | 'tag' | 'nacht' | '24h' | 'itw'>>({});
     const [days, setDays] = useState<{ date: string; weekday: string; day: number; dayOfYear: number }[]>([]);
@@ -189,10 +190,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
 
     const loadGuests = useCallback(async () => {
         try {
-            const list = await (window as any).api.getAllGuests?.();
+            const list = await (window as any).api.getAllGuests?.(departmentName);
             setGuests(Array.isArray(list) ? list : []);
         } catch(e) {}
-    }, []);
+    }, [departmentName]);
 
     useEffect(() => {
         loadGuests();
@@ -580,6 +581,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 setItwEnabled(itwVal === 'true' || itwVal === '1');
                 const itwTagVal = await (window as any).api.getSetting(`feature_itw_count_as_tag_${departmentName}`);
                 setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
+                const dynNightVal = await (window as any).api.getSetting(`feature_dynamic_night_quota_${departmentName}`);
+                setFeatureDynamicNightQuota(dynNightVal === 'true' || dynNightVal === true || dynNightVal === '1');
             } catch { }
             // ITW Sequenzen laden
             try {
@@ -617,7 +620,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 setDoctorPeriods(dpMap);
             } catch { }
             try {
-                const allCrossPers = await (window as any).api.getPersonnel?.(false, 'all');
+                const allCrossPers = await (window as any).api.getPersonnel?.(true, 'all');
                 if (Array.isArray(allCrossPers)) setCrossDeptPersonnel(allCrossPers);
             } catch { }
             try {
@@ -880,6 +883,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 try {
                     const itwTagVal = await (window as any).api.getSetting(`feature_itw_count_as_tag_${departmentName}`);
                     setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
+                    const dynNightVal = await (window as any).api.getSetting(`feature_dynamic_night_quota_${departmentName}`);
+                    setFeatureDynamicNightQuota(dynNightVal === 'true' || dynNightVal === true || dynNightVal === '1');
                 } catch { }
                 try {
                     const feat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${departmentName}`);
@@ -1436,9 +1441,15 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
 
     const allCombinedPersonnel = useMemo(() => {
         const map = new Map<number, any>();
-        (crossDeptPersonnel || []).forEach(p => { if (p && p.id != null) map.set(Number(p.id), p); });
-        (personnelLookup || []).forEach(p => { if (p && p.id != null) map.set(Number(p.id), p); });
-        (personnel || []).forEach(p => { if (p && p.id != null) map.set(Number(p.id), p); });
+        const merge = (p: any) => {
+            if (!p || p.id == null) return;
+            const id = Number(p.id);
+            const prev = map.get(id);
+            map.set(id, prev ? { ...prev, ...p, department: p.department || prev.department } : p);
+        };
+        (crossDeptPersonnel || []).forEach(merge);
+        (personnelLookup || []).forEach(merge);
+        (personnel || []).forEach(merge);
         return Array.from(map.values());
     }, [crossDeptPersonnel, personnelLookup, personnel]);
 
@@ -1745,17 +1756,18 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 const conflicts: ConflictAzubi[] = [];
 
                 candidates.forEach(a => {
-                    if (a.lehrjahr >= 2) {
+                    const lj = getAzubiLehrjahrForDate(a, DateStr);
+                    if (lj >= 2) {
                         if (availableMaSlots.length > 0) {
-                            assignments.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: a.lehrjahr, proposedSlot: availableMaSlots.shift()! });
+                            assignments.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: lj, proposedSlot: availableMaSlots.shift()! });
                         } else {
-                            conflicts.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: a.lehrjahr, reason: 'Keine Maschinisten-Plätze mehr frei.' });
+                            conflicts.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: lj, reason: 'Keine Maschinisten-Plätze mehr frei.' });
                         }
                     } else {
                         if (availableAzSlots.length > 0) {
-                            assignments.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: a.lehrjahr, proposedSlot: availableAzSlots.shift()! });
+                            assignments.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: lj, proposedSlot: availableAzSlots.shift()! });
                         } else {
-                            conflicts.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: a.lehrjahr, reason: 'Keine regulären Azubi-Plätze mehr frei.' });
+                            conflicts.push({ azubiId: a.id, azubiName: `${a.name} ${a.vorname}`, lehrjahr: lj, reason: 'Keine regulären Azubi-Plätze mehr frei.' });
                         }
                     }
                 });
@@ -2316,6 +2328,22 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             const perPersonNefInMonth: Record<string, number> = {};
             const perPersonItwInMonth: Record<string, number> = {};
             const perPersonRtwTagNightYear: Record<string, { tag: number; nacht: number }> = {};
+            const perPersonRdTagNightYear: Record<string, { tag: number; nacht: number }> = {};
+            let dynamicNightQuota: number | null = null;
+            if (featureDynamicNightQuota) {
+                const deptShiftsForQuota = computeDeptShiftsPerMonth(year, department, deptPatternSeqs || []);
+                const quotaRes = computeDynamicNightQuota(
+                    year,
+                    deptShiftsForQuota,
+                    {
+                        rtw: rtwVehicles,
+                        nef: nefVehicles.map(n => ({ ...n, occupancyMode: n.occupancy_mode }))
+                    },
+                    { rtwActs: rtwActivations, nefActs: nefActivations },
+                    { rtwPeriods: rtwVehiclePeriods, nefPeriods: nefVehiclePeriods }
+                );
+                dynamicNightQuota = quotaRes.nightQuota;
+            }
             const perPersonRtwTagNightInMonth: Record<string, { tag: number; nacht: number }> = {};
             const perPersonWeekendInYear: Record<string, number> = {};
 
@@ -2397,6 +2425,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 let sumDrivenY = 0;
                 let tagCntY = 0;
                 let nachtCntY = 0;
+                let rdTagCntY = 0;
+                let rdNachtCntY = 0;
                 let weekendCntY = 0;
                 const monthlyIst = Array(12).fill(0);
                 const personDrivenShifts: Array<{ date: string; isTag: boolean; isNacht: boolean }> = [];
@@ -2433,6 +2463,16 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
 
                         if ((isDeptDay && /^rtw\d+_tag_(1|2)$/.test(t)) || (featureItwCountAsTag && t.startsWith('itw_row_'))) tagCntY += 1;
                         if (isDeptDay && /^rtw\d+_nacht_(1|2)$/.test(t)) nachtCntY += 1;
+                        // Für die dynamische Nachtdienstquote zählen RTW + NEF ohne ITW
+                        if (isDeptDay && /^rtw\d+_tag_(1|2)$/.test(t)) rdTagCntY += 1;
+                        if (isDeptDay && /^rtw\d+_nacht_(1|2)$/.test(t)) rdNachtCntY += 1;
+                        if (isDeptDay && /^nef(\d+)?_assist$/.test(t)) {
+                            const nefMatchQ = t.match(/^nef(\d+)?_assist$/);
+                            const idxQ = nefMatchQ && nefMatchQ[1] ? Math.max(0, Number(nefMatchQ[1]) - 1) : 0;
+                            const modeQ = nefVehicles[idxQ]?.occupancy_mode || '24h';
+                            rdTagCntY += 1;
+                            if (modeQ !== 'tag') rdNachtCntY += 1;
+                        }
 
                         if (isShift) {
                             const dow = new Date(iso).getDay();
@@ -2563,6 +2603,10 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     tag: tagCntY + carryoverObj.tag + oldTag,
                     nacht: nachtCntY + carryoverObj.nacht + oldNacht
                 };
+                perPersonRdTagNightYear[key] = {
+                    tag: rdTagCntY + carryoverObj.tag + oldTag,
+                    nacht: rdNachtCntY + carryoverObj.nacht + oldNacht
+                };
                 perPersonWeekendInYear[key] = weekendCntY + carryoverObj.weekend;
 
                 // Altschichten Gesamtzahl nur bei aktiver Berechnung im Jahres-Soll und Jahressaldo berücksichtigen
@@ -2667,6 +2711,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 perPersonNefInMonth,
                 perPersonItwInMonth,
                 perPersonRtwTagNightYear,
+                perPersonRdTagNightYear,
+                dynamicNightQuota,
                 perPersonWeekendInYear,
                 targetCumulativeMap,
                 drivenCumulativeMap
@@ -2681,7 +2727,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         rtwVehicles, nefVehicles, rtwActivations, nefActivations, rtwVehiclePeriods, nefVehiclePeriods, department,
         deptPatternSeqs, hlfbPeriodsByPerson, hlfbPercentage, shiftTransfers, currentMonth, holidays,
         weekendFridayDay, weekendFridayNight, weekendSaturdayDay, weekendSaturdayNight, weekendSundayDay, weekendSundayNight,
-        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureItwCountAsTag, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap, getNefAssistWeight]);
+        weekendHolidayDay, weekendHolidayNight, itwEnabled, featureItwCountAsTag, featureDynamicNightQuota, featureTaucher, featureAutoUe50, featureOldRtwCalc, featureOldRtwShifts, oldRtwDefaultYears, featureYearCarryover, yearCarryovers, availableYears, prevYearOldRemainingMap, getNefAssistWeight]);
 
     // "Wer ist dran?" – Öffnet das Nachrücker-Modal für den gewählten Slot
     const handleOpenWhoIsNext = useCallback(async (slotId: string, dateStr: string, dayOfYear: number, vehicleName: string, currentValue: string, nefShiftMode?: 'tag' | 'nacht' | '24h') => {
@@ -2766,6 +2812,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             weights: whoIsNextConfig.weights,
             personalBalances,
             nefShiftMode,
+            dynamicNightQuota: sharedTargets?.dynamicNightQuota ?? undefined,
             dayRestrictions: dayRestrictionsMap
         });
         setWhoIsNextResult(result);
@@ -3062,7 +3109,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                             </svg>
                             Azubis Automatik
                         </button>
-                        {itwEnabled && (
+                        {itwEnabled && viewMode === 'itw' && (
                             <button
                                 type="button"
                                 onClick={handleOpenItwAutoAssign}
@@ -3101,7 +3148,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                 ITW Automatik
                             </button>
                         )}
-                        {itwEnabled && (
+                        {itwEnabled && viewMode === 'itw' && (
                             <button
                                 type="button"
                                 onClick={handleRefreshItwDoctors}
@@ -4237,6 +4284,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         perPersonNefInMonth = {},
                                         perPersonItwInMonth = {},
                                         perPersonRtwTagNightYear = {},
+                                        perPersonRdTagNightYear = {},
+                                        dynamicNightQuota = null,
                                         perPersonWeekendInYear = {},
                                         targetCumulativeMap = {},
                                         drivenCumulativeMap = {}
@@ -4291,6 +4340,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             count,
                                             tag: tn.tag,
                                             nacht: tn.nacht,
+                                            rdTag: (perPersonRdTagNightYear[key] || tn).tag,
+                                            rdNacht: (perPersonRdTagNightYear[key] || tn).nacht,
                                             nef,
                                             itw,
                                             weekend,
@@ -4423,6 +4474,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                 showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) !== 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) !== 0)}
                                                 showWeekendShifts={showWeekendShifts}
                                                 showItw={itwEnabled}
+                                                dynamicNightQuota={dynamicNightQuota}
                                                 availablePersonKeys={availablePersonKeys}
                                                 highlightedPersonKey={highlightedPersonKey}
                                                 setHighlightedPersonKey={setHighlightedPersonKey}
@@ -4804,6 +4856,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                         perPersonNefInMonth = {},
                                         perPersonItwInMonth = {},
                                         perPersonRtwTagNightYear = {},
+                                        perPersonRdTagNightYear = {},
+                                        dynamicNightQuota = null,
                                         perPersonWeekendInYear = {},
                                         targetCumulativeMap = {},
                                         drivenCumulativeMap = {}
@@ -4848,6 +4902,8 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             count,
                                             tag: tn.tag,
                                             nacht: tn.nacht,
+                                            rdTag: (perPersonRdTagNightYear[key] || tn).tag,
+                                            rdNacht: (perPersonRdTagNightYear[key] || tn).nacht,
                                             nef,
                                             itw,
                                             weekend,
@@ -4974,6 +5030,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                 items={items}
                                                 showOldRtwShifts={featureOldRtwShifts && items.some((it: any) => (it.oldRtwShifts || 0) !== 0 || (it.oldRtwTag || 0) > 0 || (it.oldRtwNacht || 0) > 0 || (it.oldRtwProgress?.initialTotal || 0) !== 0)}
                                                 showItw={itwEnabled}
+                                                dynamicNightQuota={dynamicNightQuota}
                                                 highlightedPersonKey={highlightedPersonKey}
                                                 setHighlightedPersonKey={setHighlightedPersonKey}
                                                 mixColor={mixColor}
@@ -5134,7 +5191,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                     if (!(window as any).api.addGuest) {
                                         throw new Error("api.addGuest ist nicht definiert. Bitte starte die App komplett neu (nicht nur Reload), da preload.ts aktualisiert wurde.");
                                     }
-                                    await (window as any).api.addGuest({ date: newGuestDate, endDate: newGuestEndDate, name: newGuestName, remark: newGuestRemark });
+                                    await (window as any).api.addGuest({ date: newGuestDate, endDate: newGuestEndDate, name: newGuestName, remark: newGuestRemark, department: departmentName || '1. Abteilung' });
                                     setShowGuestModal(false);
                                 } catch (err: any) {
                                     alert('Fehler beim Speichern: ' + (err.message || err.toString()));

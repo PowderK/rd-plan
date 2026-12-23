@@ -80,9 +80,9 @@ contextBridge.exposeInMainWorld('api', {
     onDutyRosterUpdated: (callback: (...args: any[]) => void) => ipcRenderer.on('duty-roster-updated', callback),
     offDutyRosterUpdated: (callback: (...args: any[]) => void) => ipcRenderer.removeListener('duty-roster-updated', callback),
     // Guests
-    getGuestsForDate: (date: string) => ipcRenderer.invoke('get-guests-for-date', date),
-    getAllGuests: () => ipcRenderer.invoke('get-all-guests'),
-    addGuest: (guest: { date: string; end_date?: string; endDate?: string; name: string; remark: string }) => ipcRenderer.invoke('add-guest', guest),
+    getGuestsForDate: (date: string, department?: string) => ipcRenderer.invoke('get-guests-for-date', date, department),
+    getAllGuests: (department?: string) => ipcRenderer.invoke('get-all-guests', department),
+    addGuest: (guest: { date: string; end_date?: string; endDate?: string; name: string; remark: string; department?: string }) => ipcRenderer.invoke('add-guest', guest),
     deleteGuest: (id: number) => ipcRenderer.invoke('delete-guest', id),
     onGuestsUpdated: (callback: () => void) => ipcRenderer.on('guests-updated', callback),
     offGuestsUpdated: (callback: () => void) => ipcRenderer.removeListener('guests-updated', callback),

@@ -893,17 +893,17 @@ ipcMain.handle('get-person', async (_event, id: number) => {
 });
 
 // Guest handlers
-ipcMain.handle('get-guests-for-date', async (_event, date: string) => {
+ipcMain.handle('get-guests-for-date', async (_event, date: string, department?: string) => {
     const adapter = await ensureDatabaseAdapter();
-    return await adapter.getGuestsForDate(date);
+    return await adapter.getGuestsForDate(date, department);
 });
 
-ipcMain.handle('get-all-guests', async () => {
+ipcMain.handle('get-all-guests', async (_event, department?: string) => {
     const adapter = await ensureDatabaseAdapter();
-    return await adapter.getAllGuests();
+    return await adapter.getAllGuests(department);
 });
 
-ipcMain.handle('add-guest', async (_event, guest: { date: string; end_date?: string; endDate?: string; name: string; remark: string }) => {
+ipcMain.handle('add-guest', async (_event, guest: { date: string; end_date?: string; endDate?: string; name: string; remark: string; department?: string }) => {
     const auth = getAuthService();
     auth.requirePermission('einteilung', 'write'); // or personal, but einteilung makes sense for guests on roster
     const adapter = await ensureDatabaseAdapter();
@@ -2625,7 +2625,7 @@ ipcMain.on('open-add-azubi-window', () => {
 });
 
 ipcMain.on('open-edit-azubi-window', (_ev, id: number) => {
-    openWindowWithQuery('editAzubi.html', 'editAzubiWindow', 620, 500, { id: String(id ?? '') });
+    openWindowWithQuery('editAzubi.html', 'editAzubiWindow', 820, 680, { id: String(id ?? '') });
 });
 
 ipcMain.on('open-add-itw-window', () => {

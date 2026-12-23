@@ -115,6 +115,62 @@ export function computePositionsPerMonth(
     return positions;
 }
 
+export interface DynamicNightQuotaResult {
+    tagPositions: number;
+    nachtPositions: number;
+    totalPositions: number;
+    nightQuota: number; // 0..1 (Anteil Nacht an RTW+NEF ohne ITW)
+    tagQuota: number;   // 0..1
+}
+
+/**
+ * Berechnet die dynamische Nachtdienstquote aus dem tatsächlichen Jahresbedarf
+ * der Abteilung (RTW + NEF). ITW-Dienste fließen bewusst NICHT ein, damit sie
+ * als Tag-Dienste weiterhin nicht das Nachtdienst-Soll reduzieren.
+ */
+export function computeDynamicNightQuota(
+    year: number,
+    deptShifts: number[],
+    vehicles: { rtw: { id: number }[]; nef: { id: number; occupancyMode?: '24h' | 'tag' }[] },
+    acts: { rtwActs: Record<number, boolean[]>; nefActs: Record<number, boolean[]> },
+    periods?: { rtwPeriods: Record<number, any[]>; nefPeriods: Record<number, any[]> }
+): DynamicNightQuotaResult {
+    let tagPositions = 0;
+    let nachtPositions = 0;
+
+    for (let m = 0; m < 12; m++) {
+        const dCount = Number(deptShifts[m]) || 0;
+        if (dCount <= 0) continue;
+
+        const rtwCount = (vehicles.rtw || []).filter(v => checkVehicleActive(v.id, m, year, periods?.rtwPeriods, acts.rtwActs)).length;
+        let nefTag = 0;
+        let nefNacht = 0;
+        (vehicles.nef || []).forEach(v => {
+            if (checkVehicleActive(v.id, m, year, periods?.nefPeriods, acts.nefActs)) {
+                if (v.occupancyMode === 'tag') {
+                    nefTag += 1;
+                } else {
+                    nefTag += 1;
+                    nefNacht += 1;
+                }
+            }
+        });
+
+        tagPositions += dCount * (rtwCount * 2 + nefTag);
+        nachtPositions += dCount * (rtwCount * 2 + nefNacht);
+    }
+
+    const totalPositions = tagPositions + nachtPositions;
+    const nightQuota = totalPositions > 0 ? nachtPositions / totalPositions : 0.5;
+    return {
+        tagPositions,
+        nachtPositions,
+        totalPositions,
+        nightQuota,
+        tagQuota: 1 - nightQuota
+    };
+}
+
 export function computeAzubiMaschinistShifts(roster: any[], azubis: { id: number }[]) {
     const countsByMonth = Array(12).fill(0);
     const reMasch = /^rtw\d+_(tag|nacht)_2$/;

@@ -206,16 +206,16 @@ function useAzubis(departmentName?: string) {
   return list;
 }
 
-function useGuests(year: number) {
+function useGuests(year: number, departmentName?: string) {
   const [list, setList] = useState<{ id: number; name: string }[]>([]);
   useEffect(() => {
     (async () => {
       try {
-        const raw = await (window as any).api.getAllGuests?.();
+        const raw = await (window as any).api.getAllGuests?.(departmentName);
         setList(Array.isArray(raw) ? raw : []);
       } catch { setList([]); }
     })();
-  }, [year]);
+  }, [year, departmentName]);
   return list;
 }
 
@@ -468,7 +468,7 @@ const ValuesPage: React.FC<{ departmentName?: string }> = ({ departmentName }) =
   const roster = useRoster(year, departmentName);
   const personnel = usePersonnel(year, departmentName);
   const azubis = useAzubis(departmentName);
-  const guests = useGuests(year);
+  const guests = useGuests(year, departmentName);
   const { currentUser } = useAuth();
   const ue50MonthlyMap = useMemo(() => {
     const map: Record<number, boolean[]> = {};

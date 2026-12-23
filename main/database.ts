@@ -1057,12 +1057,18 @@ export const initializeDatabase = async (): Promise<AsyncDB> => {
             name TEXT NOT NULL,
             date TEXT NOT NULL,
             end_date TEXT,
-            remark TEXT
+            remark TEXT,
+            department TEXT DEFAULT '1. Abteilung'
         )
     `);
     await db.exec(`CREATE INDEX IF NOT EXISTS idx_guests_date ON guests(date)`);
     try {
         await db.exec(`ALTER TABLE guests ADD COLUMN end_date TEXT`);
+    } catch (e) {
+        // column already exists
+    }
+    try {
+        await db.exec(`ALTER TABLE guests ADD COLUMN department TEXT DEFAULT '1. Abteilung'`);
     } catch (e) {
         // column already exists
     }
@@ -1212,9 +1218,10 @@ export const addPersonnel = async (db: AsyncDB, person: any) => {
     const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
     const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
     const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
-    const rawYearsOld = oldRtwYears ?? person.old_rtw_years;
+    const rawYearsOld = oldRtwYears !== undefined ? oldRtwYears : person.old_rtw_years;
     const yearsOld = rawYearsOld != null ? Math.max(1, Number(rawYearsOld) || 1) : null;
-    const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
+    const rawStartYearOld = oldRtwStartYear !== undefined ? oldRtwStartYear : person.old_rtw_start_year;
+    const startYearOld = rawStartYearOld != null ? Number(rawStartYearOld) : null;
 
     return await db.run(
         'INSERT INTO personnel (name, vorname, active, teilzeit, fahrzeugfuehrer, fahrzeugfuehrerHLFB, nef, itwMaschinist, itwFahrzeugfuehrer, sort, personnelNumber, roleId, old_rtw_shifts, old_rtw_shifts_tag, old_rtw_shifts_nacht, old_rtw_years, old_rtw_start_year, department, birthDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -1228,9 +1235,10 @@ export const updatePersonnel = async (db: AsyncDB, person: any) => {
     const tag = Number(oldRtwShiftsTag ?? person.old_rtw_shifts_tag) || 0;
     const nacht = Number(oldRtwShiftsNacht ?? person.old_rtw_shifts_nacht) || 0;
     const totalOld = Number(oldRtwShifts ?? person.old_rtw_shifts) || 0;
-    const rawYearsOld = oldRtwYears ?? person.old_rtw_years;
+    const rawYearsOld = oldRtwYears !== undefined ? oldRtwYears : person.old_rtw_years;
     const yearsOld = rawYearsOld != null ? Math.max(1, Number(rawYearsOld) || 1) : null;
-    const startYearOld = (oldRtwStartYear ?? person.old_rtw_start_year) != null ? Number(oldRtwStartYear ?? person.old_rtw_start_year) : null;
+    const rawStartYearOld = oldRtwStartYear !== undefined ? oldRtwStartYear : person.old_rtw_start_year;
+    const startYearOld = rawStartYearOld != null ? Number(rawStartYearOld) : null;
 
     await db.run(
         'UPDATE personnel SET name = ?, vorname = ?, active = ?, teilzeit = ?, fahrzeugfuehrer = ?, fahrzeugfuehrerHLFB = ?, nef = ?, itwMaschinist = ?, itwFahrzeugfuehrer = ?, personnelNumber = ?, roleId = ?, old_rtw_shifts = ?, old_rtw_shifts_tag = ?, old_rtw_shifts_nacht = ?, old_rtw_years = ?, old_rtw_start_year = ?, department = ?, birthDate = ? WHERE id = ?',
@@ -1354,7 +1362,7 @@ export const getDutyRoster = async (db: AsyncDB, year: number, department?: stri
     let query = 'SELECT * FROM duty_roster WHERE date BETWEEN ? AND ?';
     const params: any[] = [start, end];
     if (department && department !== 'all') {
-        query += ' AND department = ?';
+        query += " AND (department = ? OR type LIKE 'itw_row_%')";
         params.push(normalizeDepartment(department));
     }
     return await db.all(query, params);
@@ -1938,6 +1946,7 @@ export const getAzubiList = async (db: AsyncDB, department?: string, includeInac
     // Für jeden Azubi das aktuelle Lehrjahr und den Aktivitätsstatus aus den Zeiträumen berechnen
     for (const azubi of azubis) {
         const periods = await db.all('SELECT * FROM azubi_periods WHERE azubi_id = ? ORDER BY start_date ASC', [azubi.id]);
+        azubi.periods = periods;
 
         // Finde den aktuellen Zeitraum
         const currentPeriod = periods.find((period: any) => {
@@ -1984,6 +1993,7 @@ export const getAzubi = async (db: AsyncDB, id: number) => {
     const currentDate = new Date();
     const currentDateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
     const periods = await db.all('SELECT * FROM azubi_periods WHERE azubi_id = ? ORDER BY start_date ASC', [id]);
+    azubi.periods = periods;
 
     // Finde den aktuellen Zeitraum
     const currentPeriod = periods.find((period: any) => {
@@ -4155,19 +4165,32 @@ export const setItwDutyRosterEntry = async (db: AsyncDB, entry: { personId: numb
 };
 
 // --- Guests Management ---
-export const getGuestsForDate = async (db: AsyncDB, date: string) => {
+export const getGuestsForDate = async (db: AsyncDB, date: string, department?: string) => {
+    if (department && department !== 'all') {
+        return await db.all(
+            "SELECT * FROM guests WHERE (date = ? OR (end_date IS NOT NULL AND end_date != '' AND date <= ? AND ? <= end_date)) AND COALESCE(department, '1. Abteilung') = ? ORDER BY id ASC",
+            [date, date, date, department]
+        );
+    }
     return await db.all('SELECT * FROM guests WHERE date = ? OR (end_date IS NOT NULL AND end_date != \'\' AND date <= ? AND ? <= end_date) ORDER BY id ASC', [date, date, date]);
 };
 
-export const addGuest = async (db: AsyncDB, guest: { name: string, date: string, end_date?: string, endDate?: string, remark?: string }) => {
+export const addGuest = async (db: AsyncDB, guest: { name: string, date: string, end_date?: string, endDate?: string, remark?: string, department?: string }) => {
     const end = guest.end_date || guest.endDate || null;
+    const dept = guest.department || '1. Abteilung';
     return await db.run(
-        'INSERT INTO guests (name, date, end_date, remark) VALUES (?, ?, ?, ?)',
-        [guest.name, guest.date, end, guest.remark || '']
+        'INSERT INTO guests (name, date, end_date, remark, department) VALUES (?, ?, ?, ?, ?)',
+        [guest.name, guest.date, end, guest.remark || '', dept]
     );
 };
 
-export const getAllGuests = async (db: AsyncDB) => {
+export const getAllGuests = async (db: AsyncDB, department?: string) => {
+    if (department && department !== 'all') {
+        return await db.all(
+            "SELECT * FROM guests WHERE COALESCE(department, '1. Abteilung') = ? ORDER BY date DESC, id DESC",
+            [department]
+        );
+    }
     return await db.all('SELECT * FROM guests ORDER BY date DESC, id DESC');
 };
 
