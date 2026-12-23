@@ -114,9 +114,9 @@ const AzubiPeriodsManager: React.FC<{ azubi: Azubi; onClose: () => void }> = ({ 
         backgroundColor: 'white',
         borderRadius: '8px',
         padding: '24px',
-        maxWidth: '600px',
-        width: '90%',
-        maxHeight: '80vh',
+        maxWidth: '760px',
+        width: '92%',
+        maxHeight: '85vh',
         overflow: 'auto',
         boxShadow: '0 4px 20px rgba(0,0,0,0.3)'
       }}>
@@ -136,8 +136,13 @@ const AzubiPeriodsManager: React.FC<{ azubi: Azubi; onClose: () => void }> = ({ 
                 borderRadius: 4
               }}>
                 <div style={{ flexGrow: 1 }}>
-                  <strong>{new Date(period.start_date).toLocaleDateString('de-DE', { month: '2-digit', year: 'numeric' })} - {new Date(period.end_date).toLocaleDateString('de-DE', { month: '2-digit', year: 'numeric' })}</strong>
-                  {period.description && <div style={{ fontSize: '0.9em', color: '#666' }}>{period.description}</div>}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <strong>{new Date(period.start_date).toLocaleDateString('de-DE', { month: '2-digit', year: 'numeric' })} - {new Date(period.end_date).toLocaleDateString('de-DE', { month: '2-digit', year: 'numeric' })}</strong>
+                    <span style={{ backgroundColor: '#16a34a', color: 'white', padding: '2px 8px', borderRadius: 999, fontSize: '0.8em', fontWeight: 600 }}>
+                      {period.lehrjahr || 1}. Lehrjahr
+                    </span>
+                  </div>
+                  {period.description && <div style={{ fontSize: '0.9em', color: '#666', marginTop: 4 }}>{period.description}</div>}
                 </div>
                 <button
                   onClick={() => deletePeriod(period.id)}

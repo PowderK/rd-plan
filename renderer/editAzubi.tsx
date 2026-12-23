@@ -221,6 +221,20 @@ const EditAzubi: React.FC = () => {
       const updatedPeriods = await (window as any).api.getAzubiPeriods(Number(azubiId));
       setAzubiPeriods(updatedPeriods);
       setEditingPeriod(null);
+
+      // Basis-Lehrjahr in azubis-Tabelle synchronisieren
+      const nowStr = new Date().toISOString().slice(0, 10);
+      const activeP = (updatedPeriods || []).find((p: any) => {
+        const s = String(p.start_date || '').slice(0, 10);
+        const e = String(p.end_date || '').slice(0, 10);
+        return s <= nowStr && (!e || e >= nowStr);
+      });
+      const fallbackP = [...(updatedPeriods || [])].sort((a: any, b: any) =>
+        new Date(b.start_date).getTime() - new Date(a.start_date).getTime()
+      )[0];
+      const nextLj = Number(activeP?.lehrjahr ?? fallbackP?.lehrjahr ?? 1);
+      await (window as any).api.updateAzubi({ id: Number(azubiId), name, vorname, lehrjahr: nextLj });
+      if (window.opener) window.opener.postMessage('azubis-updated', '*');
     } catch (error) {
       // console.error('Fehler beim Bearbeiten des Zeitraums:', error);
       alert('Fehler beim Bearbeiten des Zeitraums!');
@@ -383,140 +397,143 @@ const EditAzubi: React.FC = () => {
 
           {/* Zeitraum bearbeiten */}
           {editingPeriod && (
-            <div style={{ border: '2px solid #007bff', padding: 12, borderRadius: 4, backgroundColor: '#f8f9ff', marginBottom: 16 }}>
-              <h4>Zeitraum bearbeiten</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto 2fr auto', gap: 8, alignItems: 'end' }}>
+            <div style={{ border: '2px solid #2563eb', padding: 16, borderRadius: 8, backgroundColor: '#f8faff', marginBottom: 20 }}>
+              <h4 style={{ margin: '0 0 12px 0', color: '#1e3a8a' }}>Zeitraum bearbeiten</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 170px', gap: 12, marginBottom: 12 }}>
                 <div>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>Von:</label>
+                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.88em', fontWeight: 600, color: '#334155' }}>Von:</label>
                   <input 
                     type="date" 
                     value={editingPeriod.start_date} 
                     onChange={e => setEditingPeriod({...editingPeriod, start_date: e.target.value})}
-                    style={{ width: '100%' }}
+                    style={{ width: '100%', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13 }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>Bis:</label>
+                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.88em', fontWeight: 600, color: '#334155' }}>Bis:</label>
                   <input 
                     type="date" 
                     value={editingPeriod.end_date} 
                     onChange={e => setEditingPeriod({...editingPeriod, end_date: e.target.value})}
-                    style={{ width: '100%' }}
+                    style={{ width: '100%', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13 }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>Lehrjahr:</label>
+                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.88em', fontWeight: 600, color: '#334155' }}>Lehrjahr:</label>
                   <select 
                     value={editingPeriod.lehrjahr || 1} 
                     onChange={e => setEditingPeriod({...editingPeriod, lehrjahr: Number(e.target.value)})}
-                    style={{ width: '100%', padding: 4 }}
+                    style={{ width: '100%', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13, backgroundColor: '#fff' }}
                   >
                     <option value={1}>1. Lehrjahr</option>
                     <option value={2}>2. Lehrjahr</option>
                     <option value={3}>3. Lehrjahr</option>
                   </select>
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>Beschreibung (optional):</label>
-                  <input 
-                    type="text" 
-                    value={editingPeriod.description || ''} 
-                    onChange={e => setEditingPeriod({...editingPeriod, description: e.target.value})}
-                    placeholder="z.B. Praktikum, Schulblock..."
-                    style={{ width: '100%' }}
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <button 
-                    onClick={saveEditedPeriod}
-                    style={{ 
-                      backgroundColor: '#007bff', 
-                      color: 'white', 
-                      border: 'none', 
-                      padding: '8px 16px', 
-                      borderRadius: 4, 
-                      cursor: 'pointer',
-                      height: 'fit-content'
-                    }}
-                  >
-                    Speichern
-                  </button>
-                  <button 
-                    onClick={cancelEditPeriod}
-                    style={{ 
-                      backgroundColor: '#6c757d', 
-                      color: 'white', 
-                      border: 'none', 
-                      padding: '4px 8px', 
-                      borderRadius: 4, 
-                      cursor: 'pointer',
-                      height: 'fit-content',
-                      fontSize: '0.85em'
-                    }}
-                  >
-                    Abbrechen
-                  </button>
-                </div>
+              </div>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', marginBottom: 4, fontSize: '0.88em', fontWeight: 600, color: '#334155' }}>Beschreibung (optional):</label>
+                <input 
+                  type="text" 
+                  value={editingPeriod.description || ''} 
+                  onChange={e => setEditingPeriod({...editingPeriod, description: e.target.value})}
+                  placeholder="z.B. Praktikum, Schulblock..."
+                  style={{ width: '100%', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13 }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button 
+                  onClick={cancelEditPeriod}
+                  style={{ 
+                    backgroundColor: '#f1f5f9', 
+                    color: '#334155', 
+                    border: '1px solid #cbd5e1', 
+                    padding: '8px 18px', 
+                    borderRadius: 6, 
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    fontWeight: 500
+                  }}
+                >
+                  Abbrechen
+                </button>
+                <button 
+                  onClick={saveEditedPeriod}
+                  style={{ 
+                    backgroundColor: '#2563eb', 
+                    color: 'white', 
+                    border: 'none', 
+                    padding: '8px 18px', 
+                    borderRadius: 6, 
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    fontWeight: 600
+                  }}
+                >
+                  Speichern
+                </button>
               </div>
             </div>
           )}
 
           {/* Neuen Zeitraum hinzufügen */}
           {!editingPeriod && (
-            <div style={{ border: '1px solid #ddd', padding: 12, borderRadius: 4, backgroundColor: '#fafafa' }}>
-              <h4>Neuen Zeitraum hinzufügen</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto 2fr', gap: 8, alignItems: 'end' }}>
+            <div style={{ border: '1px solid #cbd5e1', padding: 16, borderRadius: 8, backgroundColor: '#f8fafc' }}>
+              <h4 style={{ margin: '0 0 12px 0', color: '#1e293b' }}>Neuen Zeitraum hinzufügen</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 170px', gap: 12, marginBottom: 12 }}>
                 <div>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>Von:</label>
+                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.88em', fontWeight: 600, color: '#334155' }}>Von:</label>
                   <input 
                     type="date" 
                     value={newPeriod.start_date} 
                     onChange={e => setNewPeriod({...newPeriod, start_date: e.target.value})}
-                    style={{ width: '100%' }}
+                    style={{ width: '100%', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13 }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>Bis:</label>
+                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.88em', fontWeight: 600, color: '#334155' }}>Bis:</label>
                   <input 
                     type="date" 
                     value={newPeriod.end_date} 
                     onChange={e => setNewPeriod({...newPeriod, end_date: e.target.value})}
-                    style={{ width: '100%' }}
+                    style={{ width: '100%', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13 }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>Lehrjahr:</label>
+                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.88em', fontWeight: 600, color: '#334155' }}>Lehrjahr:</label>
                   <select 
                     value={newPeriod.lehrjahr} 
                     onChange={e => setNewPeriod({...newPeriod, lehrjahr: Number(e.target.value)})}
-                    style={{ width: '100%', padding: 4 }}
+                    style={{ width: '100%', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13, backgroundColor: '#fff' }}
                   >
                     <option value={1}>1. Lehrjahr</option>
                     <option value={2}>2. Lehrjahr</option>
                     <option value={3}>3. Lehrjahr</option>
                   </select>
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>Beschreibung (optional):</label>
-                  <input 
-                    type="text" 
-                    value={newPeriod.description} 
-                    onChange={e => setNewPeriod({...newPeriod, description: e.target.value})}
-                    placeholder="z.B. Praktikum, Schulblock..."
-                    style={{ width: '100%' }}
-                  />
-                </div>
               </div>
-              <div style={{ marginTop: 10, display: 'flex', justifyContent: 'flex-end' }}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', marginBottom: 4, fontSize: '0.88em', fontWeight: 600, color: '#334155' }}>Beschreibung (optional):</label>
+                <input 
+                  type="text" 
+                  value={newPeriod.description} 
+                  onChange={e => setNewPeriod({...newPeriod, description: e.target.value})}
+                  placeholder="z.B. Praktikum, Schulblock..."
+                  style={{ width: '100%', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, boxSizing: 'border-box', fontSize: 13 }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button 
                   onClick={addAzubiPeriod}
                   style={{ 
-                    backgroundColor: '#28a745', 
+                    backgroundColor: '#16a34a', 
                     color: 'white', 
                     border: 'none', 
-                    padding: '8px 16px', 
-                    borderRadius: 4, 
-                    cursor: 'pointer'
+                    padding: '8px 18px', 
+                    borderRadius: 6, 
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    fontWeight: 600
                   }}
                 >
                   Hinzufügen

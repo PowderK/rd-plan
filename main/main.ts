@@ -2625,7 +2625,7 @@ ipcMain.on('open-add-azubi-window', () => {
 });
 
 ipcMain.on('open-edit-azubi-window', (_ev, id: number) => {
-    openWindowWithQuery('editAzubi.html', 'editAzubiWindow', 620, 500, { id: String(id ?? '') });
+    openWindowWithQuery('editAzubi.html', 'editAzubiWindow', 820, 680, { id: String(id ?? '') });
 });
 
 ipcMain.on('open-add-itw-window', () => {
