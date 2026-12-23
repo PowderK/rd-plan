@@ -620,7 +620,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 setDoctorPeriods(dpMap);
             } catch { }
             try {
-                const allCrossPers = await (window as any).api.getPersonnel?.(false, 'all');
+                const allCrossPers = await (window as any).api.getPersonnel?.(true, 'all');
                 if (Array.isArray(allCrossPers)) setCrossDeptPersonnel(allCrossPers);
             } catch { }
             try {
@@ -1441,9 +1441,15 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
 
     const allCombinedPersonnel = useMemo(() => {
         const map = new Map<number, any>();
-        (crossDeptPersonnel || []).forEach(p => { if (p && p.id != null) map.set(Number(p.id), p); });
-        (personnelLookup || []).forEach(p => { if (p && p.id != null) map.set(Number(p.id), p); });
-        (personnel || []).forEach(p => { if (p && p.id != null) map.set(Number(p.id), p); });
+        const merge = (p: any) => {
+            if (!p || p.id == null) return;
+            const id = Number(p.id);
+            const prev = map.get(id);
+            map.set(id, prev ? { ...prev, ...p, department: p.department || prev.department } : p);
+        };
+        (crossDeptPersonnel || []).forEach(merge);
+        (personnelLookup || []).forEach(merge);
+        (personnel || []).forEach(merge);
         return Array.from(map.values());
     }, [crossDeptPersonnel, personnelLookup, personnel]);
 
