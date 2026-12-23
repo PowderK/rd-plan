@@ -3103,7 +3103,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                             </svg>
                             Azubis Automatik
                         </button>
-                        {itwEnabled && (
+                        {itwEnabled && viewMode === 'itw' && (
                             <button
                                 type="button"
                                 onClick={handleOpenItwAutoAssign}
@@ -3142,7 +3142,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                 ITW Automatik
                             </button>
                         )}
-                        {itwEnabled && (
+                        {itwEnabled && viewMode === 'itw' && (
                             <button
                                 type="button"
                                 onClick={handleRefreshItwDoctors}

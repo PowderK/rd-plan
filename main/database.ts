@@ -1362,7 +1362,7 @@ export const getDutyRoster = async (db: AsyncDB, year: number, department?: stri
     let query = 'SELECT * FROM duty_roster WHERE date BETWEEN ? AND ?';
     const params: any[] = [start, end];
     if (department && department !== 'all') {
-        query += ' AND department = ?';
+        query += " AND (department = ? OR type LIKE 'itw_row_%')";
         params.push(normalizeDepartment(department));
     }
     return await db.all(query, params);
