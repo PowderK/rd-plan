@@ -1813,6 +1813,14 @@ export class DatabaseManager {
     if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_shifts')) {
       await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_shifts INTEGER DEFAULT NULL");
     }
+
+    // Migration: add 'department' column to guests if missing
+    const guestsCols = await db.all("PRAGMA table_info('guests')");
+    if (guestsCols.length > 0 && !guestsCols.some((c: any) => c.name === 'department')) {
+      console.log('[DatabaseManager] Adding department to guests');
+      await db.exec("ALTER TABLE guests ADD COLUMN department TEXT DEFAULT '1. Abteilung'");
+      await db.exec("UPDATE guests SET department = '1. Abteilung' WHERE department IS NULL");
+    }
     if (yearCarryoverCols.length > 0 && !yearCarryoverCols.some((c: any) => c.name === 'carryover_old_tag')) {
       await db.exec("ALTER TABLE year_carryovers ADD COLUMN carryover_old_tag INTEGER DEFAULT 0");
     }
