@@ -178,6 +178,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   const [featureAutoUe50, setFeatureAutoUe50] = useState(true);
   const [itwFeatureEnabled, setItwFeatureEnabled] = useState(false);
   const [featureItwCountAsTag, setFeatureItwCountAsTag] = useState(false);
+  const [featureDynamicNightQuota, setFeatureDynamicNightQuota] = useState(false);
   // "Wer ist dran?" Feature & Scoring Konfiguration
   const [featureWhoIsNext, setFeatureWhoIsNext] = useState<boolean>(true);
   const [whoIsNextStrictPrevNight, setWhoIsNextStrictPrevNight] = useState<boolean>(true);
@@ -268,6 +269,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       featureAutoUe50,
       itwFeatureEnabled,
       featureItwCountAsTag,
+      featureDynamicNightQuota,
       featureWhoIsNext,
       whoIsNextStrictPrevNight,
       whoIsNextWeightBalance,
@@ -311,6 +313,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
     featureAutoUe50,
     itwFeatureEnabled,
     featureItwCountAsTag,
+    featureDynamicNightQuota,
     featureWhoIsNext,
     whoIsNextStrictPrevNight,
     whoIsNextWeightBalance,
@@ -601,6 +604,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       }));
       // ITW global & abteilungsspezifisch speichern
       await (window as any).api.setSetting(`feature_itw_count_as_tag_${selectedDepartment}`, featureItwCountAsTag ? 'true' : 'false');
+      await (window as any).api.setSetting(`feature_dynamic_night_quota_${selectedDepartment}`, featureDynamicNightQuota ? 'true' : 'false');
       await (window as any).api.setSetting('itw', itwFeatureEnabled ? 'true' : 'false');
       await (window as any).api.setSetting('itw_rotation_pattern', JSON.stringify(itwRotationPhases));
       await (window as any).api.setSetting('itw_vorplanung_year', String(itwVorplanungYear));
@@ -807,6 +811,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       try {
         const itwTagFeat = await (window as any).api.getSetting(`feature_itw_count_as_tag_${selectedDepartment}`);
         setFeatureItwCountAsTag(itwTagFeat === 'true' || itwTagFeat === true || itwTagFeat === '1');
+        const dynNightFeat = await (window as any).api.getSetting(`feature_dynamic_night_quota_${selectedDepartment}`);
+        setFeatureDynamicNightQuota(dynNightFeat === 'true' || dynNightFeat === true || dynNightFeat === '1');
       } catch { }
       try {
         const autoUe50Feat = await (window as any).api.getSetting(`feature_auto_ue50_${selectedDepartment}`);
@@ -2411,6 +2417,22 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                     </label>
                   </div>
                 )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
+                <input
+                  type="checkbox"
+                  id="featureDynamicNightQuota"
+                  checked={featureDynamicNightQuota}
+                  onChange={(e) => setFeatureDynamicNightQuota(e.target.checked)}
+                  style={{ marginTop: 2 }}
+                />
+                <label htmlFor="featureDynamicNightQuota" style={{ cursor: 'pointer', margin: 0 }}>
+                  <strong>Dynamische Nachtdienstquote (Tag/Nacht-Waage)</strong>
+                  <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
+                    Berechnet das Tag-/Nacht-Verhältnis pro Abteilung dynamisch aus dem tatsächlichen RTW-/NEF-Jahresbedarf statt starr 50/50 (inkl. individuellem Jahres-Nachtdienstsoll im Tooltip und in „Wer ist dran?“). ITW-Dienste zählen weiterhin als Tag-Dienste und reduzieren nicht das Nachtdienst-Soll.
+                  </div>
+                </label>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>

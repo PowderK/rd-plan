@@ -27,6 +27,8 @@ interface KontrollkastenItem {
   drivenYear?: number;
   tag?: number;
   nacht?: number;
+  rdTag?: number; // RTW+NEF Tag ohne ITW (für dynamische Nachtdienstquote)
+  rdNacht?: number; // RTW+NEF Nacht ohne ITW (für dynamische Nachtdienstquote)
   rest: number;
   ue50?: boolean;
   lpal?: boolean;
@@ -68,6 +70,7 @@ interface KontrollkastenProps {
   showItw?: boolean;
   availablePersonKeys?: Set<string>;
   currentMonth?: number;
+  dynamicNightQuota?: number | null;
 }
 
 export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
@@ -85,6 +88,7 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
   showItw = true,
   availablePersonKeys,
   currentMonth,
+  dynamicNightQuota = null,
 }) => {
   // Dynamisches Grid-Layout
   const wCol = showWeekendShifts ? '22px ' : '';
@@ -351,14 +355,31 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: WAAGE_CONFIG.gap, alignItems: 'center' }}>
                     {/* Tag/Nacht Waage */}
                     {(() => {
+                      const useDynamicQuota = typeof dynamicNightQuota === 'number' && dynamicNightQuota > 0 && dynamicNightQuota < 1;
                       const tagCount = it.tag || 0;
                       const nachtCount = it.nacht || 0;
-                      const diff = tagCount - nachtCount;
-                      const tnDiffText = diff > 0 
-                        ? `${diff} mehr Tag-Schicht(en)` 
-                        : diff < 0 
-                          ? `${Math.abs(diff)} mehr Nacht-Schicht(en)` 
-                          : 'ausgeglichen';
+                      const quotaTagCount = it.rdTag ?? tagCount;
+                      const quotaNachtCount = it.rdNacht ?? nachtCount;
+                      const quotaTotal = quotaTagCount + quotaNachtCount;
+                      const expectedNightCurrent = useDynamicQuota ? quotaTotal * (dynamicNightQuota as number) : 0;
+                      const expectedNightYear = useDynamicQuota && typeof it.effectiveYearSoll === 'number'
+                        ? Math.round(it.effectiveYearSoll * (dynamicNightQuota as number))
+                        : null;
+                      // Positiv = mehr Tag / weniger Nacht als Soll (rot links), Negativ = mehr Nacht als Soll (blau rechts)
+                      const diff = useDynamicQuota
+                        ? Number(((expectedNightCurrent - quotaNachtCount) * 2).toFixed(1))
+                        : (tagCount - nachtCount);
+                      const tnDiffText = useDynamicQuota
+                        ? (Math.abs(expectedNightCurrent - quotaNachtCount) < 0.05
+                            ? 'im Nacht-Soll'
+                            : (expectedNightCurrent > quotaNachtCount
+                                ? `${(expectedNightCurrent - quotaNachtCount).toFixed(1).replace('.', ',')} Nacht-Schicht(en) unter Quote`
+                                : `${(quotaNachtCount - expectedNightCurrent).toFixed(1).replace('.', ',')} Nacht-Schicht(en) über Quote`))
+                        : (diff > 0
+                            ? `${diff} mehr Tag-Schicht(en)`
+                            : diff < 0
+                              ? `${Math.abs(diff)} mehr Nacht-Schicht(en)`
+                              : 'ausgeglichen');
 
                       const tagParts: string[] = [];
                       if (it.carryoverTag) tagParts.push(`${it.carryoverTag > 0 ? `+${it.carryoverTag}` : it.carryoverTag} Übertrag`);
@@ -370,7 +391,12 @@ export const Kontrollkasten: React.FC<KontrollkastenProps> = ({
                       if (it.oldRtwNacht) nachtParts.push(`${it.oldRtwNacht > 0 ? `+${it.oldRtwNacht}` : it.oldRtwNacht} Alt-Überhang`);
                       const nachtDetail = nachtParts.length > 0 ? ` (${nachtParts.join(', ')})` : '';
 
-                      const tnTooltip = `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag${tagDetail} / ${nachtCount} Nacht${nachtDetail} (${tnDiffText})`;
+                      const quotaInfo = useDynamicQuota
+                        ? `\nDynamische Quote: ${((dynamicNightQuota as number) * 100).toFixed(1).replace('.', ',')} % Nacht (ohne ITW)` +
+                          `\nBisher Nacht-Soll: ${expectedNightCurrent.toFixed(1).replace('.', ',')} | Nacht-Ist: ${quotaNachtCount}` +
+                          (expectedNightYear !== null ? `\nIndividuelles Jahres-Nachtsoll: ${expectedNightYear} Schichten` : '')
+                        : '';
+                      const tnTooltip = `${it.name} Tag/Nacht-Verhältnis: ${tagCount} Tag${tagDetail} / ${nachtCount} Nacht${nachtDetail} (${tnDiffText})${quotaInfo}`;
 
                       return (
                         <div

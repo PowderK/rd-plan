@@ -106,6 +106,7 @@ export interface ReplacementFinderOptions {
     weights?: Partial<ReplacementWeights>;
     personalBalances?: Record<number, PersonalBalanceInfo>; // Persönliches Soll-Ist-Konto der Kollegen (oberste Priorität!)
     nefShiftMode?: 'tag' | 'nacht' | '24h'; // Spezifischer Modus bei NEF (default: '24h')
+    dynamicNightQuota?: number; // Wenn gesetzt (0..1), ersetzt starres 50/50 Tag/Nacht-Verhältnis
     dayRestrictions?: Record<number, { noTag?: boolean; noNacht?: boolean }>; // Persönliche Tages-Einschränkungen (kein Tag / keine Nacht)
 }
 
@@ -511,45 +512,54 @@ export function findReplacementsForSlot(options: ReplacementFinderOptions): Repl
         }
 
         // DIMENSION 2: Tag/Nacht-Balance passend zur Schichtart auf Rettungsfahrzeugen (RTW + NEF)
+        const activeQuota = (typeof options.dynamicNightQuota === 'number' && options.dynamicNightQuota > 0 && options.dynamicNightQuota < 1)
+            ? options.dynamicNightQuota
+            : null;
+        const quotaLabel = activeQuota !== null ? ` [Quote: ${(activeQuota * 100).toFixed(1).replace('.', ',')} % Nacht]` : '';
+        const rdTotal = m.rdTagYear + m.rdNachtYear;
+        // Bei dynamischer Quote: Abweichung vom erwarteten Nacht-Soll (skaliert x2, sodass 50% exakt T - N ergibt)
+        const nightDeficitDiff = activeQuota !== null
+            ? (rdTotal * activeQuota - m.rdNachtYear) * 2
+            : (m.rdTagYear - m.rdNachtYear);
         let rawTypeRatio = 0.5;
         if (isNacht && !isTag) {
-            const diff = m.rdTagYear - m.rdNachtYear;
+            const diff = nightDeficitDiff;
             rawTypeRatio = Math.max(0, Math.min(1, (12 + diff * 3) / 25));
             const score = Math.round(rawTypeRatio * maxWeights.shiftTypeFit);
             if (diff >= 2) {
                 badges.push({
                     type: 'bonus',
-                    text: `✓ Tag/Nacht-Balance: ${m.rdTagYear} Tag / nur ${m.rdNachtYear} Nacht auf Rettungsfahrzeugen (RTW/NEF) (+${score} Pkt.)`
+                    text: `✓ Tag/Nacht-Balance: ${m.rdTagYear} Tag / nur ${m.rdNachtYear} Nacht auf Rettungsfahrzeugen (RTW/NEF)${quotaLabel} (+${score} Pkt.)`
                 });
             } else if (diff <= -2) {
                 badges.push({
                     type: 'penalty',
-                    text: `⚠ Tag/Nacht-Balance: Starkes Nacht-Übergewicht (${m.rdTagYear}T / ${m.rdNachtYear}N) (${score} Pkt.)`
+                    text: `⚠ Tag/Nacht-Balance: Starkes Nacht-Übergewicht (${m.rdTagYear}T / ${m.rdNachtYear}N)${quotaLabel} (${score} Pkt.)`
                 });
             } else {
                 badges.push({
                     type: 'neutral',
-                    text: `ℹ Tag/Nacht-Verhältnis: Ausgeglichen (${m.rdTagYear}T / ${m.rdNachtYear}N, +${score} Pkt.)`
+                    text: `ℹ Tag/Nacht-Verhältnis: Ausgeglichen (${m.rdTagYear}T / ${m.rdNachtYear}N)${quotaLabel} (+${score} Pkt.)`
                 });
             }
         } else if (isTag && !isNacht) {
-            const diff = m.rdNachtYear - m.rdTagYear;
+            const diff = -nightDeficitDiff;
             rawTypeRatio = Math.max(0, Math.min(1, (12 + diff * 3) / 25));
             const score = Math.round(rawTypeRatio * maxWeights.shiftTypeFit);
             if (diff >= 2) {
                 badges.push({
                     type: 'bonus',
-                    text: `✓ Tag/Nacht-Balance: ${m.rdNachtYear} Nacht / nur ${m.rdTagYear} Tag auf Rettungsfahrzeugen (RTW/NEF) (+${score} Pkt.)`
+                    text: `✓ Tag/Nacht-Balance: ${m.rdNachtYear} Nacht / nur ${m.rdTagYear} Tag auf Rettungsfahrzeugen (RTW/NEF)${quotaLabel} (+${score} Pkt.)`
                 });
             } else if (diff <= -2) {
                 badges.push({
                     type: 'penalty',
-                    text: `⚠ Tag/Nacht-Balance: Starkes Tag-Übergewicht (${m.rdTagYear}T / ${m.rdNachtYear}N) (${score} Pkt.)`
+                    text: `⚠ Tag/Nacht-Balance: Starkes Tag-Übergewicht (${m.rdTagYear}T / ${m.rdNachtYear}N)${quotaLabel} (${score} Pkt.)`
                 });
             } else {
                 badges.push({
                     type: 'neutral',
-                    text: `ℹ Tag/Nacht-Verhältnis: Ausgeglichen (${m.rdTagYear}T / ${m.rdNachtYear}N, +${score} Pkt.)`
+                    text: `ℹ Tag/Nacht-Verhältnis: Ausgeglichen (${m.rdTagYear}T / ${m.rdNachtYear}N)${quotaLabel} (+${score} Pkt.)`
                 });
             }
         } else {
