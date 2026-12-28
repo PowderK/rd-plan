@@ -57,11 +57,13 @@ function getCell(
   };
 }
 
-function formatRtwSlotLabel(slotId: string): string {
+function formatRtwSlotLabel(slotId: string, rtwVehicles?: Array<{ name?: string }>): string {
   const m = slotId.match(RTW_SLOT_RE);
   if (!m) return slotId;
+  const idx = Math.max(0, Number(m[1]) - 1);
+  const vehName = rtwVehicles?.[idx]?.name?.trim() || `RTW ${m[1]}`;
   const shiftLabel = m[2] === 'tag' ? 'Tag' : 'Nacht';
-  return `RTW ${m[1]} (${shiftLabel})`;
+  return `${vehName} (${shiftLabel})`;
 }
 
 /**
@@ -78,6 +80,7 @@ export function checkPrevRtwShiftWarning(params: {
   roster: Record<string, Record<string, { value?: string; type?: string }>>;
   localRoster?: Record<string, Record<string, { value?: string; type?: string }>>;
   rules: PrevShiftWarningRules;
+  rtwVehicles?: Array<{ name?: string }>;
   maxLookbackDays?: number;
 }): PrevShiftWarningMatch | null {
   const {
@@ -88,6 +91,7 @@ export function checkPrevRtwShiftWarning(params: {
     roster,
     localRoster,
     rules,
+    rtwVehicles,
     maxLookbackDays = 14,
   } = params;
 
@@ -138,8 +142,8 @@ export function checkPrevRtwShiftWarning(params: {
   const name = personLabel || personKey;
   const message =
     `Warnung (Vorschicht): ${name} war in der Vorschicht (${formatDateDE(prevDutyDate)}) ` +
-    `bereits auf ${formatRtwSlotLabel(prevDutyType)} eingeteilt und wird jetzt auf ` +
-    `${formatRtwSlotLabel(targetSlotId)} eingeteilt.\n\nTrotzdem einteilen?`;
+    `bereits auf ${formatRtwSlotLabel(prevDutyType, rtwVehicles)} eingeteilt und wird jetzt auf ` +
+    `${formatRtwSlotLabel(targetSlotId, rtwVehicles)} eingeteilt.\n\nTrotzdem einteilen?`;
 
   return {
     prevDate: prevDutyDate,

@@ -1537,6 +1537,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     roster,
                     localRoster,
                     rules: prevShiftWarningRules,
+                    rtwVehicles,
                 });
                 if (warn && !window.confirm(warn.message)) {
                     return;
@@ -1605,7 +1606,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         } catch (e) {
             setIsUpdating(false);
         }
-    }, [canWrite, isBusy, roster, localRoster, updateTimeout, onRosterChanged, onEntryAssigned, getAssignedValueFor, pushUndoEntry, prevShiftWarningRules, findPersonLabelByValue]);
+    }, [canWrite, isBusy, roster, localRoster, updateTimeout, onRosterChanged, onEntryAssigned, getAssignedValueFor, pushUndoEntry, prevShiftWarningRules, findPersonLabelByValue, rtwVehicles]);
     const clearAssignedForDate = async (slotId: string, date: string) => {
         if (!canWrite || isBusy) return;
         const currentVal = getAssignedValueFor(date, slotId);

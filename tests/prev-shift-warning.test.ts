@@ -22,10 +22,14 @@ describe('Vorschicht-Warnung (RTW)', () => {
   };
 
   it('warnt bei allen 4 aktivierten RTW-Kombinationen', () => {
-    expect(checkPrevRtwShiftWarning({
+    const match = checkPrevRtwShiftWarning({
       personKey: 'p_1', personLabel: 'Müller', date: '2027-01-13',
       targetSlotId: 'rtw1_tag_1', roster: baseRoster, rules: allOn,
-    })?.combination).toBe('nacht_tag');
+      rtwVehicles: [{ name: 'RTW 4' }, { name: 'RTW 7' }],
+    });
+    expect(match?.combination).toBe('nacht_tag');
+    expect(match?.message).toContain('RTW 4 (Nacht)');
+    expect(match?.message).toContain('RTW 4 (Tag)');
 
     expect(checkPrevRtwShiftWarning({
       personKey: 'p_1', personLabel: 'Müller', date: '2027-01-13',
