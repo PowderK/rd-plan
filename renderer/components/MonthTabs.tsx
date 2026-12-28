@@ -4042,6 +4042,44 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                             const showNacht = dayStatus.shiftMode !== 'tag';
                                                             const gridCols = (showTag && showNacht) ? '60px minmax(0, 1fr) minmax(0, 1fr)' : '60px minmax(0, 1fr)';
 
+                                                            const mapRtwPersonOption = (p: { id: number; name: string }, slotId: string) => {
+                                                                if (!prevShiftWarningRules?.enabled) {
+                                                                    return { value: `p:${p.id}`, label: `${p.name}`, title: undefined as string | undefined, isPrevShiftWarn: false };
+                                                                }
+                                                                const warn = checkPrevRtwShiftWarning({
+                                                                    personKey: `p_${p.id}`,
+                                                                    personLabel: p.name,
+                                                                    date: d.date,
+                                                                    targetSlotId: slotId,
+                                                                    roster,
+                                                                    localRoster,
+                                                                    rules: prevShiftWarningRules,
+                                                                    rtwVehicles,
+                                                                });
+                                                                if (!warn) {
+                                                                    return { value: `p:${p.id}`, label: `${p.name}`, title: undefined as string | undefined, isPrevShiftWarn: false };
+                                                                }
+                                                                const tooltip = warn.message.replace(/\n\nTrotzdem einteilen\?$/, '');
+                                                                return {
+                                                                    value: `p:${p.id}`,
+                                                                    label: `⚠ ${p.name}`,
+                                                                    title: tooltip,
+                                                                    isPrevShiftWarn: true,
+                                                                };
+                                                            };
+
+                                                            const renderRtwOptionList = (opts: Array<{ value: string; label: string; title?: string; isPrevShiftWarn?: boolean }>) =>
+                                                                opts.map(o => (
+                                                                    <option
+                                                                        key={o.value}
+                                                                        value={o.value}
+                                                                        title={o.title}
+                                                                        style={o.isPrevShiftWarn ? { color: '#b45309', fontWeight: 600 } : undefined}
+                                                                    >
+                                                                        {o.label}
+                                                                    </option>
+                                                                ));
+
                                                             return (
                                                                 <div key={`rtw_${rIdx}`} className={styles.rtwTable} style={{ gridTemplateColumns: gridCols }}>
                                                                     <div className={styles.rowLabel}>FzF</div>
@@ -4056,7 +4094,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 const allowed = allowedByAuswertung(dutyCode, 'tag');
                                                                                 return allowed && hasQual && isEligibleOnDate(p, d.date);
                                                                             })
-                                                                            .map(p => ({ value: `p:${p.id}`, label: `${p.name}` }));
+                                                                            .map(p => mapRtwPersonOption(p, slotId));
                                                                         const guestsForDate = guests.filter(g => isGuestActiveOnDate(g, d.date)).map(g => ({ value: `g:${g.id}`, label: `(Gast) ${g.name}` }));
                                                                         const allOptionsP = [...optionsP, ...guestsForDate];
                                                                         const renderOptions = value && !allOptionsP.some(o => o.value === value)
@@ -4074,7 +4112,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                                                {renderRtwOptionList(renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4083,7 +4121,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                         const value = getAssignedValue(slotId);
                                                                         const optionsP = personnel
                                                                             .filter(p => allowedByAuswertung(getDutyCodeFor(`p_${p.id}`), 'nacht') && p.fahrzeugfuehrer && isEligibleOnDate(p, d.date))
-                                                                            .map(p => ({ value: `p:${p.id}`, label: `${p.name}` }));
+                                                                            .map(p => mapRtwPersonOption(p, slotId));
                                                                         const guestsForDate = guests.filter(g => isGuestActiveOnDate(g, d.date)).map(g => ({ value: `g:${g.id}`, label: `(Gast) ${g.name}` }));
                                                                         const allOptionsP = [...optionsP, ...guestsForDate];
                                                                         const renderOptions = value && !allOptionsP.some(o => o.value === value)
@@ -4101,7 +4139,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                                                {renderRtwOptionList(renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4111,7 +4149,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                         const value = getAssignedValue(slotId);
                                                                         const optionsP = personnel
                                                                             .filter(p => allowedByAuswertung(getDutyCodeFor(`p_${p.id}`), 'tag') && isEligibleOnDate(p, d.date))
-                                                                            .map(p => ({ value: `p:${p.id}`, label: `${p.name}` }));
+                                                                            .map(p => mapRtwPersonOption(p, slotId));
                                                                         const optionsA = azubis
                                                                             .filter(a => allowedByAuswertung(getDutyCodeFor(`a_${a.id}`), 'tag'))
                                                                             .map(a => ({ value: `a:${a.id}`, label: `${a.name}` }));
@@ -4131,7 +4169,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                                                {renderRtwOptionList(renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4140,7 +4178,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                         const value = getAssignedValue(slotId);
                                                                         const optionsP = personnel
                                                                             .filter(p => allowedByAuswertung(getDutyCodeFor(`p_${p.id}`), 'nacht') && isEligibleOnDate(p, d.date))
-                                                                            .map(p => ({ value: `p:${p.id}`, label: `${p.name}` }));
+                                                                            .map(p => mapRtwPersonOption(p, slotId));
                                                                         const optionsA = azubis
                                                                             .filter(a => allowedByAuswertung(getDutyCodeFor(`a_${a.id}`), 'nacht'))
                                                                             .map(a => ({ value: `a:${a.id}`, label: `${a.name}` }));
@@ -4160,7 +4198,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                                                {renderRtwOptionList(renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
