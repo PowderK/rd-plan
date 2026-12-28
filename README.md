@@ -7,7 +7,7 @@
 RD-Plan ist eine Electron-Anwendung zur Planung von Rettungswagenschichten. Die Anwendung ermöglicht es Benutzern, Schichten zu verwalten, Personal zu organisieren und die Planung für verschiedene Monate zu visualisieren.
 
 ## Aktuelle Version
-**v1.7.1** - Dynamische Nachtdienstquote (abteilungsspezifisch), ITW-Ärzte-Aktualisierung, abteilungsgetrennte Gäste, korrigierte Azubi-Lehrjahre & Zeitraum-Badges, verbesserter `editAzubi`-Dialog, `old_rtw_default_years`-Vererbung, HLF-B-/Gast-Berechnungsfix sowie Build-Erkennung in `start.ps1`.
+**v1.7.1** - Konfigurierbare RTW-Vorschicht-Warnung (reale Abteilungs-Vorschicht & echte Fahrzeugnamen), erweiterte Dropdown-Kennzeichnungen (Tages-Doppelbelegung, Vorschicht-Warndreieck, Fachgruppe blau, Ü50 rot, LPAL orange), korrigierter „Wer ist dran?“-Pool, dynamische Nachtdienstquote (abteilungsspezifisch), ITW-Ärzte-Aktualisierung, abteilungsgetrennte Gäste, korrigierte Azubi-Lehrjahre & Zeitraum-Badges, verbesserter `editAzubi`-Dialog, `old_rtw_default_years`-Vererbung, HLF-B-/Gast-Berechnungsfix sowie Build-Erkennung in `start.ps1`.
 
 ## Funktionen
 
@@ -15,7 +15,8 @@ RD-Plan ist eine Electron-Anwendung zur Planung von Rettungswagenschichten. Die 
 - **Abteilungsübergreifendes Personal (`all`)**: Kolleginnen und Kollegen (z. B. LPAL) können in ihren Abteilungszeiträumen abteilungsübergreifend zugeordnet werden und stehen damit in jeder Abteilung zur Verfügung, ohne als eigene Abteilung im Haupt-Dropdown zu erscheinen. Beim Login wird automatisch die passende Abteilung geladen; `'all'`-User erhalten das Abteilungs-Dropdown zur Auswahl.
 - **Abteilungsspezifisches Wochenend-Tracking**: Die Anzeige und Definition von Wochenend- und Feiertagsschichten (`show_weekend_shifts` sowie Tag-/Nacht-Regeln für Freitag, Samstag, Sonntag und Feiertag) werden pro Abteilung getrennt gespeichert und in Einteilung und Jahresübertrag berücksichtigt.
 - **Optionale ITW-Tag-Zählung je Abteilung**: Pro Abteilung konfigurierbar, ob ITW-Dienste nur als Tag-Schicht gezählt werden.
-- **Fachgruppen-Kennzeichnung**: Sonderqualifikationen (z. B. Taucher) können als Fachgruppe mit blauem Seitenstrich im Kontrollkasten, Dienstplan und in der Werteübersicht hervorgehoben werden.
+- **Fachgruppen-Kennzeichnung**: Sonderqualifikationen (z. B. Taucher) können als Fachgruppe mit blauem Seitenstrich im Kontrollkasten, Dienstplan, in der Werteübersicht sowie in den RTW-/NEF-Dropdowns (blaue Schrift + blauer Seitenstrich am Auswahlfeld) hervorgehoben werden.
+- **Konfigurierbare RTW-Vorschicht-Warnung & Dropdown-Kennzeichnungen**: Abteilungsspezifische Warnung für RTW-Folgeschichten (4 Kombinationen frei wählbar, Prüfung gegen die reale letzte Schicht der Abteilung, echte Fahrzeugbezeichnungen). In den RTW-/NEF-Dropdowns werden am selben Tag bereits eingeteilte Kollegen (`✓`), Vorschicht-Warnungen (`⚠`), Fachgruppe (blau), Ü50 (rot) und LPAL (orange) direkt gekennzeichnet.
 - **Personal-Zeitraumfilter & DB-Bereinigung**: Im Menü *Personal* greift der Zeitraumfilter erst am Ende eines Zeitraums (zukünftige Eintritte bleiben sichtbar); die automatische DB-Bereinigung identifiziert Dubletten anhand der Personalnummer (H-Nummer).
 - **Saubere Jahres- & Altschichten-Trennung**: Planungsjahre und Altschichten-Überträge in Monatsansicht und Werte-Übersicht werden strikt pro Abteilung ausgewertet; Kontrollkasten und Werte-Übersicht nutzen dieselbe monatliche LPAL-/Ü50- und `deptDays`-Logik.
 - **Robustes Backup-Konzept**: Tägliches automatisches Backup (inkl. WAL-Checkpoint), Retention-Rotation, automatisches Pre-Restore-Backup vor jeder Wiederherstellung sowie lokaler Admin-Spiegel.

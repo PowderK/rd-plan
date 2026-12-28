@@ -1,3 +1,14 @@
+## v1.7.1 (Update) - 2026-12-28
+
+### Neu & Verbessert
+- **Konfigurierbare RTW-Vorschicht-Warnung** (`feature_prev_shift_warning_<Abteilung>`): Abteilungsspezifisch einstellbar mit 4 frei wählbaren Kombinationen (`Nacht → Tag`, `Nacht → Nacht`, `Tag → Tag`, `Tag → Nacht`). Gilt ausschließlich für RTW-Slots (nicht NEF/ITW), nennt in der Warnmeldung die tatsächlichen Fahrzeugbezeichnungen (z. B. `RTW 4 (Nacht)` → `RTW 4 (Tag)`) und prüft exakt die reale letzte Schicht der Abteilung (nicht ältere individuelle Schichten).
+- **Kennzeichnungen in den RTW-/NEF-Dropdowns**:
+  - **Bereits am selben Tag eingeteilt**: `✓ Name` (dezentes Grau `#64748b`, Tooltip mit Fahrzeugname/Schichtart; kein Eigen-Treffer im eigenen Slot).
+  - **Vorschicht-Warnung**: `⚠ Name` (nur Warndreieck, ohne eigene Textfarbe).
+  - **Fachgruppen-Kennzeichnung**: blaue Textfarbe (`#1976d2`, fett) sowie blauer Strich rechts (`borderRight: 3.5px solid #1976d2`) am geschlossenen `<select>`-Feld.
+  - **Ü50 & LPAL**: rot (`#dc3545`) bzw. orange (`#fd7e14`) wie im Kontrollkasten.
+- **„Wer ist dran?“ (`replacementFinder`)**: Ü50-, LPAL- und Auto-Ü50-Kollegen werden aus dem Nachrücker-Pool und dem Wochenend-Vergleich ausgeschlossen; Kollegen mit Schichtwunsch werden in der regulären Score-Reihenfolge angezeigt (Wunsch-Badge bleibt erhalten).
+
 ## Build 1610 - 2026-12-20
 
 - automated build
