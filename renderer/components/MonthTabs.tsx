@@ -4069,6 +4069,21 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                             }
                                                         }
 
+                                                        const isPersonFachgruppe = (optValue: string): boolean => {
+                                                            if (!featureTaucher || !optValue || !optValue.startsWith('p:')) return false;
+                                                            const pid = Number(optValue.slice(2));
+                                                            if (!Number.isFinite(pid)) return false;
+                                                            const pObj = personnel.find(x => x.id === pid) || allPersonnel?.find(x => x.id === pid);
+                                                            return (pObj as any)?.taucherMonthly
+                                                                ? !!(pObj as any).taucherMonthly[currentMonth]
+                                                                : !!taucherMonthlyMap[pid]?.[currentMonth];
+                                                        };
+
+                                                        const getSlotSelectStyle = (optValue: string, baseStyle?: React.CSSProperties): React.CSSProperties | undefined => {
+                                                            if (!isPersonFachgruppe(optValue)) return baseStyle;
+                                                            return { ...(baseStyle || {}), borderRight: '3.5px solid #1976d2' };
+                                                        };
+
                                                         const renderSlotOptionList = (
                                                             slotId: string,
                                                             opts: Array<{ value: string; label: string; title?: string; isPrevShiftWarn?: boolean }>
@@ -4080,19 +4095,25 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                 !(slotId === 'nef1_azubi' && s.slotId === 'nef_azubi')
                                                             );
                                                             const isAssignedElsewhere = otherSlots.length > 0;
-                                                            const prefix = `${isAssignedElsewhere ? '✓ ' : ''}${o.isPrevShiftWarn ? '⚠ ' : ''}`;
+                                                            const isFachgruppe = isPersonFachgruppe(o.value);
+                                                            const prefix = `${isAssignedElsewhere ? '✓ ' : ''}${o.isPrevShiftWarn ? '⚠ ' : ''}${isFachgruppe ? '🟦 ' : ''}`;
                                                             const tooltipParts: string[] = [];
                                                             if (isAssignedElsewhere) {
                                                                 tooltipParts.push(`Bereits eingeteilt auf: ${otherSlots.map(s => s.label).join(', ')}`);
                                                             }
+                                                            if (isFachgruppe) {
+                                                                tooltipParts.push('Fachgruppe');
+                                                            }
                                                             if (o.title) {
                                                                 tooltipParts.push(o.title);
                                                             }
-                                                            const style = o.isPrevShiftWarn
-                                                                ? { color: '#b45309', fontWeight: 600 }
+                                                            const style: React.CSSProperties | undefined = o.isPrevShiftWarn
+                                                                ? { color: '#b45309', fontWeight: 600, ...(isFachgruppe ? { borderRight: '3.5px solid #1976d2' } : {}) }
                                                                 : isAssignedElsewhere
-                                                                    ? { color: '#64748b' }
-                                                                    : undefined;
+                                                                    ? { color: '#64748b', ...(isFachgruppe ? { borderRight: '3.5px solid #1976d2' } : {}) }
+                                                                    : isFachgruppe
+                                                                        ? { color: '#1976d2', fontWeight: 600, borderRight: '3.5px solid #1976d2' }
+                                                                        : undefined;
                                                             return (
                                                                 <option
                                                                     key={o.value}
@@ -4176,7 +4197,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                             ? [{ value, label: findPersonLabelByValue(value) }, ...allOptionsP] : allOptionsP;
 
                                                                         const isAssigned = highlightedPersonKey && value && value.startsWith('p:') && value === `p:${highlightedPersonKey.replace('p_', '')}`;
-                                                                        const highlightStyle = isAssigned ? { background: '#ffebee', fontWeight: 600 } : undefined;
+                                                                        const highlightStyle = getSlotSelectStyle(value, isAssigned ? { background: '#ffebee', fontWeight: 600 } : undefined);
 
                                                                         return (
                                                                             <select
@@ -4203,7 +4224,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                             ? [{ value, label: findPersonLabelByValue(value) }, ...allOptionsP] : allOptionsP;
 
                                                                         const isAssigned = highlightedPersonKey && value && value.startsWith('p:') && value === `p:${highlightedPersonKey.replace('p_', '')}`;
-                                                                        const highlightStyle = isAssigned ? { background: '#e3f2fd', fontWeight: 600 } : undefined;
+                                                                        const highlightStyle = getSlotSelectStyle(value, isAssigned ? { background: '#e3f2fd', fontWeight: 600 } : undefined);
 
                                                                         return (
                                                                             <select
@@ -4235,7 +4256,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                             ? [{ value, label: findPersonLabelByValue(value) }, ...allOptions] : allOptions;
 
                                                                         const isAssigned = highlightedPersonKey && value && value.startsWith('p:') && value === `p:${highlightedPersonKey.replace('p_', '')}`;
-                                                                        const highlightStyle = isAssigned ? { background: '#ffebee', fontWeight: 600 } : undefined;
+                                                                        const highlightStyle = getSlotSelectStyle(value, isAssigned ? { background: '#ffebee', fontWeight: 600 } : undefined);
 
                                                                         return (
                                                                             <select className={styles.select} value={value}
@@ -4264,7 +4285,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                             ? [{ value, label: findPersonLabelByValue(value) }, ...allOptions] : allOptions;
 
                                                                         const isAssigned = highlightedPersonKey && value && value.startsWith('p:') && value === `p:${highlightedPersonKey.replace('p_', '')}`;
-                                                                        const highlightStyle = isAssigned ? { background: '#e3f2fd', fontWeight: 600 } : undefined;
+                                                                        const highlightStyle = getSlotSelectStyle(value, isAssigned ? { background: '#e3f2fd', fontWeight: 600 } : undefined);
 
                                                                         return (
                                                                             <select className={styles.select} value={value}
@@ -4365,7 +4386,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                             ? [{ value, label: findPersonLabelByValue(value) }, ...allOptionsP] : allOptionsP;
 
                                                                         const isAssigned = highlightedPersonKey && value && value.startsWith('p:') && value === `p:${highlightedPersonKey.replace('p_', '')}`;
-                                                                        const highlightStyle = isAssigned ? { background: '#ffebee', fontWeight: 600 } : undefined;
+                                                                        const highlightStyle = getSlotSelectStyle(value, isAssigned ? { background: '#ffebee', fontWeight: 600 } : undefined);
 
                                                                         return (
                                                                             <select className={styles.select} value={value}
