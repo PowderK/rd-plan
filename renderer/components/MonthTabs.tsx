@@ -80,6 +80,18 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [featureItwCountAsTag, setFeatureItwCountAsTag] = useState<boolean>(false);
     const [featureDynamicNightQuota, setFeatureDynamicNightQuota] = useState<boolean>(false);
     const [prevShiftWarningRules, setPrevShiftWarningRules] = useState<PrevShiftWarningRules>(DEFAULT_PREV_SHIFT_WARNING_RULES);
+    const [rosterZoom, setRosterZoom] = useState<number>(() => {
+        try {
+            const saved = Number(localStorage.getItem('rdplan_roster_zoom'));
+            if (Number.isFinite(saved) && saved >= 0.6 && saved <= 1.3) return Math.round(saved * 10) / 10;
+        } catch { /* ignore */ }
+        return 1;
+    });
+    const updateRosterZoom = useCallback((next: number) => {
+        const clamped = Math.round(Math.min(1.3, Math.max(0.6, next)) * 10) / 10;
+        setRosterZoom(clamped);
+        try { localStorage.setItem('rdplan_roster_zoom', String(clamped)); } catch { /* ignore */ }
+    }, []);
     const [shiftTypes, setShiftTypes] = useState<{ id: number, code: string, description: string }[]>([]);
     const [auswertungByType, setAuswertungByType] = useState<Record<string, 'off' | 'tag' | 'nacht' | '24h' | 'itw'>>({});
     const [days, setDays] = useState<{ date: string; weekday: string; day: number; dayOfYear: number }[]>([]);
@@ -2287,7 +2299,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         return () => {
             resizeObserver.disconnect();
         };
-    }, [viewMode, currentMonth, rtwVehicles, nefVehicles, rtwActivations, nefActivations, sidebarCollapsed]);
+    }, [viewMode, currentMonth, rtwVehicles, nefVehicles, rtwActivations, nefActivations, sidebarCollapsed, rosterZoom]);
 
     const isScrollSyncingRef = React.useRef<'content' | 'header' | null>(null);
 
@@ -3363,6 +3375,84 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                 <path d="M4 20v-7a4 4 0 0 1 4-4h12" />
                             </svg>
                         </button>
+
+                        <div style={{ width: '1px', height: '24px', background: 'var(--line)', margin: '0 4px' }} />
+
+                        <div
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 2,
+                                border: '1px solid var(--line)',
+                                borderRadius: 6,
+                                padding: '2px 4px',
+                                background: '#fff'
+                            }}
+                            title="Ansicht zoomen / verkleinern"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => updateRosterZoom(rosterZoom - 0.1)}
+                                disabled={rosterZoom <= 0.6}
+                                aria-label="Verkleinern"
+                                title="Verkleinern (-10%)"
+                                style={{
+                                    width: 24,
+                                    height: 24,
+                                    border: 'none',
+                                    background: 'transparent',
+                                    borderRadius: 4,
+                                    cursor: rosterZoom <= 0.6 ? 'not-allowed' : 'pointer',
+                                    color: rosterZoom <= 0.6 ? '#9ca3af' : '#374151',
+                                    fontSize: 16,
+                                    fontWeight: 600,
+                                    lineHeight: 1
+                                }}
+                            >
+                                −
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => updateRosterZoom(1)}
+                                aria-label="Zoom zurücksetzen"
+                                title="Auf 100% zurücksetzen"
+                                style={{
+                                    minWidth: 44,
+                                    height: 24,
+                                    border: 'none',
+                                    background: 'transparent',
+                                    borderRadius: 4,
+                                    cursor: 'pointer',
+                                    color: '#374151',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    padding: '0 4px'
+                                }}
+                            >
+                                {Math.round(rosterZoom * 100)}%
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => updateRosterZoom(rosterZoom + 0.1)}
+                                disabled={rosterZoom >= 1.3}
+                                aria-label="Vergrößern"
+                                title="Vergrößern (+10%)"
+                                style={{
+                                    width: 24,
+                                    height: 24,
+                                    border: 'none',
+                                    background: 'transparent',
+                                    borderRadius: 4,
+                                    cursor: rosterZoom >= 1.3 ? 'not-allowed' : 'pointer',
+                                    color: rosterZoom >= 1.3 ? '#9ca3af' : '#374151',
+                                    fontSize: 16,
+                                    fontWeight: 600,
+                                    lineHeight: 1
+                                }}
+                            >
+                                +
+                            </button>
+                        </div>
                     </div>
                     </div>
                 </div>
@@ -3575,7 +3665,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                             }
                         }}
                     >
-                        <div className={styles.container}>
+                        <div className={styles.container} style={{ zoom: rosterZoom } as React.CSSProperties}>
                             {/* 1. REGEL-RTWS */}
                             {(rtwVehicles || []).map((v, rIdx) => ({ v, rIdx })).filter(item => item.v.category !== 'reserve').map(({ v, rIdx }) => {
                                 const monthDays = buildDepartmentDaysForMonth(currentMonth);
@@ -3869,7 +3959,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                         <div style={{ fontSize: '14px' }}>Die Einteilung für diesen Monat ist derzeit nur für Administratoren sichtbar.</div>
                     </div>
                 ) : (
-                    <>
+                    <div style={{ zoom: rosterZoom } as React.CSSProperties}>
 
 
 
@@ -5299,7 +5389,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                 })()}
                             </>
                         )}
-                    </>
+                    </div>
                 )}
             </div>
             {/* Ende Content-Bereich mit padding-top */}
