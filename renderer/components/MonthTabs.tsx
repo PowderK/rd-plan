@@ -4096,7 +4096,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                             );
                                                             const isAssignedElsewhere = otherSlots.length > 0;
                                                             const isFachgruppe = isPersonFachgruppe(o.value);
-                                                            const prefix = `${isAssignedElsewhere ? '✓ ' : ''}${o.isPrevShiftWarn ? '⚠ ' : ''}${isFachgruppe ? '🟦 ' : ''}`;
+                                                            const prefix = `${isAssignedElsewhere ? '✓ ' : ''}${o.isPrevShiftWarn ? '⚠ ' : ''}`;
                                                             const tooltipParts: string[] = [];
                                                             if (isAssignedElsewhere) {
                                                                 tooltipParts.push(`Bereits eingeteilt auf: ${otherSlots.map(s => s.label).join(', ')}`);
