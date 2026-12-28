@@ -179,6 +179,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
   const [itwFeatureEnabled, setItwFeatureEnabled] = useState(false);
   const [featureItwCountAsTag, setFeatureItwCountAsTag] = useState(false);
   const [featureDynamicNightQuota, setFeatureDynamicNightQuota] = useState(false);
+  const [featurePrevShiftWarning, setFeaturePrevShiftWarning] = useState(false);
+  const [prevShiftWarnNachtTag, setPrevShiftWarnNachtTag] = useState(true);
+  const [prevShiftWarnNachtNacht, setPrevShiftWarnNachtNacht] = useState(true);
+  const [prevShiftWarnTagTag, setPrevShiftWarnTagTag] = useState(false);
+  const [prevShiftWarnTagNacht, setPrevShiftWarnTagNacht] = useState(false);
   // "Wer ist dran?" Feature & Scoring Konfiguration
   const [featureWhoIsNext, setFeatureWhoIsNext] = useState<boolean>(true);
   const [whoIsNextStrictPrevNight, setWhoIsNextStrictPrevNight] = useState<boolean>(true);
@@ -270,6 +275,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       itwFeatureEnabled,
       featureItwCountAsTag,
       featureDynamicNightQuota,
+      featurePrevShiftWarning,
+      prevShiftWarnNachtTag,
+      prevShiftWarnNachtNacht,
+      prevShiftWarnTagTag,
+      prevShiftWarnTagNacht,
       featureWhoIsNext,
       whoIsNextStrictPrevNight,
       whoIsNextWeightBalance,
@@ -314,6 +324,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
     itwFeatureEnabled,
     featureItwCountAsTag,
     featureDynamicNightQuota,
+    featurePrevShiftWarning,
+    prevShiftWarnNachtTag,
+    prevShiftWarnNachtNacht,
+    prevShiftWarnTagTag,
+    prevShiftWarnTagNacht,
     featureWhoIsNext,
     whoIsNextStrictPrevNight,
     whoIsNextWeightBalance,
@@ -605,6 +620,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
       // ITW global & abteilungsspezifisch speichern
       await (window as any).api.setSetting(`feature_itw_count_as_tag_${selectedDepartment}`, featureItwCountAsTag ? 'true' : 'false');
       await (window as any).api.setSetting(`feature_dynamic_night_quota_${selectedDepartment}`, featureDynamicNightQuota ? 'true' : 'false');
+      await (window as any).api.setSetting(`feature_prev_shift_warning_${selectedDepartment}`, featurePrevShiftWarning ? 'true' : 'false');
+      await (window as any).api.setSetting(`prev_shift_warn_nacht_tag_${selectedDepartment}`, prevShiftWarnNachtTag ? 'true' : 'false');
+      await (window as any).api.setSetting(`prev_shift_warn_nacht_nacht_${selectedDepartment}`, prevShiftWarnNachtNacht ? 'true' : 'false');
+      await (window as any).api.setSetting(`prev_shift_warn_tag_tag_${selectedDepartment}`, prevShiftWarnTagTag ? 'true' : 'false');
+      await (window as any).api.setSetting(`prev_shift_warn_tag_nacht_${selectedDepartment}`, prevShiftWarnTagNacht ? 'true' : 'false');
       await (window as any).api.setSetting('itw', itwFeatureEnabled ? 'true' : 'false');
       await (window as any).api.setSetting('itw_rotation_pattern', JSON.stringify(itwRotationPhases));
       await (window as any).api.setSetting('itw_vorplanung_year', String(itwVorplanungYear));
@@ -813,6 +833,16 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
         setFeatureItwCountAsTag(itwTagFeat === 'true' || itwTagFeat === true || itwTagFeat === '1');
         const dynNightFeat = await (window as any).api.getSetting(`feature_dynamic_night_quota_${selectedDepartment}`);
         setFeatureDynamicNightQuota(dynNightFeat === 'true' || dynNightFeat === true || dynNightFeat === '1');
+        const prevWarnFeat = await (window as any).api.getSetting(`feature_prev_shift_warning_${selectedDepartment}`);
+        setFeaturePrevShiftWarning(prevWarnFeat === 'true' || prevWarnFeat === true || prevWarnFeat === '1');
+        const wNT = await (window as any).api.getSetting(`prev_shift_warn_nacht_tag_${selectedDepartment}`);
+        setPrevShiftWarnNachtTag(wNT === null || wNT === undefined ? true : (wNT === 'true' || wNT === true || wNT === '1'));
+        const wNN = await (window as any).api.getSetting(`prev_shift_warn_nacht_nacht_${selectedDepartment}`);
+        setPrevShiftWarnNachtNacht(wNN === null || wNN === undefined ? true : (wNN === 'true' || wNN === true || wNN === '1'));
+        const wTT = await (window as any).api.getSetting(`prev_shift_warn_tag_tag_${selectedDepartment}`);
+        setPrevShiftWarnTagTag(wTT === 'true' || wTT === true || wTT === '1');
+        const wTN = await (window as any).api.getSetting(`prev_shift_warn_tag_nacht_${selectedDepartment}`);
+        setPrevShiftWarnTagNacht(wTN === 'true' || wTN === true || wTN === '1');
       } catch { }
       try {
         const autoUe50Feat = await (window as any).api.getSetting(`feature_auto_ue50_${selectedDepartment}`);
@@ -2439,6 +2469,44 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onClose, setFooterActions, 
                     Berechnet das Tag-/Nacht-Verhältnis pro Abteilung dynamisch aus dem tatsächlichen RTW-/NEF-Jahresbedarf statt starr 50/50 (inkl. individuellem Jahres-Nachtdienstsoll im Tooltip und in „Wer ist dran?“). ITW-Dienste zählen weiterhin als Tag-Dienste und reduzieren nicht das Nachtdienst-Soll.
                   </div>
                 </label>
+              </div>
+
+              <div style={{ padding: '12px 16px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>
+                  <input
+                    type="checkbox"
+                    id="featurePrevShiftWarning"
+                    checked={featurePrevShiftWarning}
+                    onChange={(e) => setFeaturePrevShiftWarning(e.target.checked)}
+                    style={{ marginTop: 2 }}
+                  />
+                  <label htmlFor="featurePrevShiftWarning" style={{ cursor: 'pointer', margin: 0 }}>
+                    <strong>Vorschicht-Warnung (nur RTW)</strong>
+                    <div style={{ fontSize: '0.85em', color: '#666', marginTop: 2 }}>
+                      Warnt beim Einteilen auf einen RTW, wenn der Kollege bereits in seiner Vorschicht auf einem RTW eingeteilt war. Gilt nicht für NEF (Blockbesetzung) oder ITW.
+                    </div>
+                  </label>
+                </div>
+                {featurePrevShiftWarning && (
+                  <div style={{ marginLeft: 36, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8, padding: '10px 12px', background: '#ffffff', borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.88em', color: '#1e293b' }}>
+                      <input type="checkbox" checked={prevShiftWarnNachtTag} onChange={(e) => setPrevShiftWarnNachtTag(e.target.checked)} />
+                      <span>Nacht → Tag</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.88em', color: '#1e293b' }}>
+                      <input type="checkbox" checked={prevShiftWarnNachtNacht} onChange={(e) => setPrevShiftWarnNachtNacht(e.target.checked)} />
+                      <span>Nacht → Nacht</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.88em', color: '#1e293b' }}>
+                      <input type="checkbox" checked={prevShiftWarnTagTag} onChange={(e) => setPrevShiftWarnTagTag(e.target.checked)} />
+                      <span>Tag → Tag</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.88em', color: '#1e293b' }}>
+                      <input type="checkbox" checked={prevShiftWarnTagNacht} onChange={(e) => setPrevShiftWarnTagNacht(e.target.checked)} />
+                      <span>Tag → Nacht</span>
+                    </label>
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', columnGap: 12, alignItems: 'start' }}>

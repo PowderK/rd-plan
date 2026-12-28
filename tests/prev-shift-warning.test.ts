@@ -1,0 +1,84 @@
+import { describe, it, expect } from 'vitest';
+import { checkPrevRtwShiftWarning, PrevShiftWarningRules } from '../renderer/utils/prevShiftWarning';
+
+const allOn: PrevShiftWarningRules = {
+  enabled: true,
+  nachtToTag: true,
+  nachtToNacht: true,
+  tagToTag: true,
+  tagToNacht: true,
+};
+
+describe('Vorschicht-Warnung (RTW)', () => {
+  const baseRoster = {
+    p_1: {
+      '2027-01-10': { value: 'V', type: 'rtw1_nacht_1' },
+      '2027-01-13': { value: 'V', type: 'text' },
+    },
+    p_2: {
+      '2027-01-10': { value: 'V', type: 'rtw2_tag_2' },
+      '2027-01-13': { value: 'V', type: 'text' },
+    },
+  };
+
+  it('warnt bei allen 4 aktivierten RTW-Kombinationen', () => {
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_1', personLabel: 'Müller', date: '2027-01-13',
+      targetSlotId: 'rtw1_tag_1', roster: baseRoster, rules: allOn,
+    })?.combination).toBe('nacht_tag');
+
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_1', personLabel: 'Müller', date: '2027-01-13',
+      targetSlotId: 'rtw2_nacht_1', roster: baseRoster, rules: allOn,
+    })?.combination).toBe('nacht_nacht');
+
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_2', personLabel: 'Schmidt', date: '2027-01-13',
+      targetSlotId: 'rtw1_tag_2', roster: baseRoster, rules: allOn,
+    })?.combination).toBe('tag_tag');
+
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_2', personLabel: 'Schmidt', date: '2027-01-13',
+      targetSlotId: 'rtw1_nacht_2', roster: baseRoster, rules: allOn,
+    })?.combination).toBe('tag_nacht');
+  });
+
+  it('respektiert deaktivierte Kombinationen und ignoriert NEF/ITW', () => {
+    const onlyNachtToTag: PrevShiftWarningRules = {
+      enabled: true,
+      nachtToTag: true,
+      nachtToNacht: false,
+      tagToTag: false,
+      tagToNacht: false,
+    };
+
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_1', date: '2027-01-13', targetSlotId: 'rtw1_nacht_1',
+      roster: baseRoster, rules: onlyNachtToTag,
+    })).toBeNull();
+
+    // NEF wird im Block besetzt -> niemals warnen
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_1', date: '2027-01-13', targetSlotId: 'nef1_assist',
+      roster: baseRoster, rules: allOn,
+    })).toBeNull();
+
+    // ITW separat -> niemals warnen
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_1', date: '2027-01-13', targetSlotId: 'itw_row_1',
+      roster: baseRoster, rules: allOn,
+    })).toBeNull();
+
+    // Vorherige Schicht war NEF -> keine RTW-Vorschicht-Warnung
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_1', date: '2027-01-13', targetSlotId: 'rtw1_tag_1',
+      roster: {
+        p_1: {
+          '2027-01-10': { value: 'V', type: 'nef1_assist' },
+          '2027-01-13': { value: 'V', type: 'text' },
+        },
+      },
+      rules: allOn,
+    })).toBeNull();
+  });
+});

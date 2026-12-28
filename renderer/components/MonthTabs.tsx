@@ -13,6 +13,7 @@ import { ItwAutoAssignDialog } from './ItwAutoAssignDialog';
 import { buildItwMonthAutoAssignments, ItwDayAutoPlan } from '../utils/itwAutoAssign';
 import { WhoIsNextModal } from './WhoIsNextModal';
 import { findReplacementsForSlot, ReplacementFinderResult } from '../utils/replacementFinder';
+import { checkPrevRtwShiftWarning, DEFAULT_PREV_SHIFT_WARNING_RULES, PrevShiftWarningRules } from '../utils/prevShiftWarning';
 
 export function isGuestActiveOnDate(g: any, dateStr: string): boolean {
     if (g.date === dateStr) return true;
@@ -78,6 +79,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
     const [itwEnabled, setItwEnabled] = useState<boolean>(false);
     const [featureItwCountAsTag, setFeatureItwCountAsTag] = useState<boolean>(false);
     const [featureDynamicNightQuota, setFeatureDynamicNightQuota] = useState<boolean>(false);
+    const [prevShiftWarningRules, setPrevShiftWarningRules] = useState<PrevShiftWarningRules>(DEFAULT_PREV_SHIFT_WARNING_RULES);
     const [shiftTypes, setShiftTypes] = useState<{ id: number, code: string, description: string }[]>([]);
     const [auswertungByType, setAuswertungByType] = useState<Record<string, 'off' | 'tag' | 'nacht' | '24h' | 'itw'>>({});
     const [days, setDays] = useState<{ date: string; weekday: string; day: number; dayOfYear: number }[]>([]);
@@ -583,6 +585,20 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                 setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
                 const dynNightVal = await (window as any).api.getSetting(`feature_dynamic_night_quota_${departmentName}`);
                 setFeatureDynamicNightQuota(dynNightVal === 'true' || dynNightVal === true || dynNightVal === '1');
+                const [pwEn, pwNT, pwNN, pwTT, pwTN] = await Promise.all([
+                    (window as any).api.getSetting(`feature_prev_shift_warning_${departmentName}`),
+                    (window as any).api.getSetting(`prev_shift_warn_nacht_tag_${departmentName}`),
+                    (window as any).api.getSetting(`prev_shift_warn_nacht_nacht_${departmentName}`),
+                    (window as any).api.getSetting(`prev_shift_warn_tag_tag_${departmentName}`),
+                    (window as any).api.getSetting(`prev_shift_warn_tag_nacht_${departmentName}`),
+                ]);
+                setPrevShiftWarningRules({
+                    enabled: pwEn === 'true' || pwEn === true || pwEn === '1',
+                    nachtToTag: pwNT === null || pwNT === undefined ? true : (pwNT === 'true' || pwNT === true || pwNT === '1'),
+                    nachtToNacht: pwNN === null || pwNN === undefined ? true : (pwNN === 'true' || pwNN === true || pwNN === '1'),
+                    tagToTag: pwTT === 'true' || pwTT === true || pwTT === '1',
+                    tagToNacht: pwTN === 'true' || pwTN === true || pwTN === '1',
+                });
             } catch { }
             // ITW Sequenzen laden
             try {
@@ -885,6 +901,20 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     setFeatureItwCountAsTag(itwTagVal === 'true' || itwTagVal === true || itwTagVal === '1');
                     const dynNightVal = await (window as any).api.getSetting(`feature_dynamic_night_quota_${departmentName}`);
                     setFeatureDynamicNightQuota(dynNightVal === 'true' || dynNightVal === true || dynNightVal === '1');
+                    const [pwEn, pwNT, pwNN, pwTT, pwTN] = await Promise.all([
+                        (window as any).api.getSetting(`feature_prev_shift_warning_${departmentName}`),
+                        (window as any).api.getSetting(`prev_shift_warn_nacht_tag_${departmentName}`),
+                        (window as any).api.getSetting(`prev_shift_warn_nacht_nacht_${departmentName}`),
+                        (window as any).api.getSetting(`prev_shift_warn_tag_tag_${departmentName}`),
+                        (window as any).api.getSetting(`prev_shift_warn_tag_nacht_${departmentName}`),
+                    ]);
+                    setPrevShiftWarningRules({
+                        enabled: pwEn === 'true' || pwEn === true || pwEn === '1',
+                        nachtToTag: pwNT === null || pwNT === undefined ? true : (pwNT === 'true' || pwNT === true || pwNT === '1'),
+                        nachtToNacht: pwNN === null || pwNN === undefined ? true : (pwNN === 'true' || pwNN === true || pwNN === '1'),
+                        tagToTag: pwTT === 'true' || pwTT === true || pwTT === '1',
+                        tagToNacht: pwTN === 'true' || pwTN === true || pwTN === '1',
+                    });
                 } catch { }
                 try {
                     const feat = await (window as any).api.getSetting(`feature_old_rtw_shifts_${departmentName}`);
@@ -1498,6 +1528,20 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         if (slotId) {
             const currentValue = getAssignedValueFor(date, slotId);
             if (currentValue === value) return;
+            if (!isApplyingUndoRef.current && value.startsWith('p:')) {
+                const warn = checkPrevRtwShiftWarning({
+                    personKey: `p_${value.slice(2)}`,
+                    personLabel: findPersonLabelByValue(value),
+                    date,
+                    targetSlotId: slotId,
+                    roster,
+                    localRoster,
+                    rules: prevShiftWarningRules,
+                });
+                if (warn && !window.confirm(warn.message)) {
+                    return;
+                }
+            }
             if (!isApplyingUndoRef.current) {
                 pushUndoEntry({
                     date,
@@ -1561,7 +1605,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         } catch (e) {
             setIsUpdating(false);
         }
-    }, [canWrite, isBusy, localRoster, updateTimeout, onRosterChanged, onEntryAssigned, getAssignedValueFor, pushUndoEntry]);
+    }, [canWrite, isBusy, roster, localRoster, updateTimeout, onRosterChanged, onEntryAssigned, getAssignedValueFor, pushUndoEntry, prevShiftWarningRules, findPersonLabelByValue]);
     const clearAssignedForDate = async (slotId: string, date: string) => {
         if (!canWrite || isBusy) return;
         const currentVal = getAssignedValueFor(date, slotId);
