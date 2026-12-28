@@ -66,10 +66,64 @@ function formatRtwSlotLabel(slotId: string, rtwVehicles?: Array<{ name?: string 
   return `${vehName} (${shiftLabel})`;
 }
 
+export interface DeptPatternSeq {
+  startDate: string;
+  pattern: string[];
+}
+
 /**
- * Prüft beim Einteilen auf einen RTW-Slot, ob der Kollege in seiner Vorschicht
- * (letzter vorangegangener 'V'-Wachdiensttag) bereits auf einem RTW eingeteilt war
- * und eine der aktivierten Warn-Kombinationen zutrifft.
+ * Ermittelt den realen letzten Wachdiensttag der angegebenen Abteilung vor `date`
+ * anhand des Schichtmusters (`deptPatternSeqs` bzw. Fallback `shiftPattern`).
+ */
+export function findPrevDepartmentDutyDate(params: {
+  date: string;
+  department?: number | string;
+  shiftPattern?: string[];
+  deptPatternSeqs?: DeptPatternSeq[];
+  maxLookbackDays?: number;
+}): string | null {
+  const { date, department, shiftPattern, deptPatternSeqs, maxLookbackDays = 14 } = params;
+  if (department === undefined || department === null || String(department) === '') return null;
+  const deptStr = String(department);
+  const hasSeqs = Array.isArray(deptPatternSeqs) && deptPatternSeqs.length > 0;
+  const hasPat = Array.isArray(shiftPattern) && shiftPattern.length > 0;
+  if (!hasSeqs && !hasPat) return null;
+
+  const sortedSeqs = hasSeqs
+    ? [...deptPatternSeqs!].sort((a, b) => a.startDate.localeCompare(b.startDate))
+    : [];
+
+  for (let offset = 1; offset <= maxLookbackDays; offset++) {
+    const iso = addDaysIso(date, -offset);
+    let depDay: string | undefined;
+    if (hasSeqs) {
+      let active = sortedSeqs[0];
+      for (const s of sortedSeqs) {
+        if (s.startDate <= iso) active = s;
+        else break;
+      }
+      const start = new Date((active?.startDate || '1970-01-01') + 'T00:00:00Z');
+      const cur = new Date(iso + 'T00:00:00Z');
+      const diffDays = Math.floor((cur.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+      const pat = active?.pattern || [];
+      depDay = pat.length ? pat[((diffDays % 21) + 21) % 21] : undefined;
+    } else if (hasPat) {
+      const cur = new Date(iso + 'T00:00:00Z');
+      const yearStart = new Date(Date.UTC(cur.getUTCFullYear(), 0, 1));
+      const idx = Math.floor((cur.getTime() - yearStart.getTime()) / (1000 * 60 * 60 * 24));
+      depDay = shiftPattern![((idx % shiftPattern!.length) + shiftPattern!.length) % shiftPattern!.length];
+    }
+    if (depDay !== undefined && depDay === deptStr) {
+      return iso;
+    }
+  }
+  return null;
+}
+
+/**
+ * Prüft beim Einteilen auf einen RTW-Slot, ob der Kollege in der realen Vorschicht
+ * der Abteilung bereits auf einem RTW eingeteilt war und eine der aktivierten
+ * Warn-Kombinationen zutrifft.
  * Gilt ausdrücklich NUR für RTW (nicht NEF/ITW).
  */
 export function checkPrevRtwShiftWarning(params: {
@@ -81,6 +135,10 @@ export function checkPrevRtwShiftWarning(params: {
   localRoster?: Record<string, Record<string, { value?: string; type?: string }>>;
   rules: PrevShiftWarningRules;
   rtwVehicles?: Array<{ name?: string }>;
+  prevDepartmentDate?: string | null;
+  department?: number | string;
+  shiftPattern?: string[];
+  deptPatternSeqs?: DeptPatternSeq[];
   maxLookbackDays?: number;
 }): PrevShiftWarningMatch | null {
   const {
@@ -92,6 +150,10 @@ export function checkPrevRtwShiftWarning(params: {
     localRoster,
     rules,
     rtwVehicles,
+    prevDepartmentDate,
+    department,
+    shiftPattern,
+    deptPatternSeqs,
     maxLookbackDays = 14,
   } = params;
 
@@ -102,20 +164,44 @@ export function checkPrevRtwShiftWarning(params: {
   if (!targetMatch) return null;
   const nextShift = targetMatch[2] as 'tag' | 'nacht';
 
-  // Rückwärts die letzte Vorschicht ('V') suchen
-  let prevDutyDate: string | null = null;
-  let prevDutyType = '';
-  for (let offset = 1; offset <= maxLookbackDays; offset++) {
-    const candidateDate = addDaysIso(date, -offset);
-    const cell = getCell(roster, localRoster, personKey, candidateDate);
-    if (cell.value === 'V') {
-      prevDutyDate = candidateDate;
-      prevDutyType = cell.type;
-      break;
+  // Reale Vorschicht der Abteilung bestimmen (NICHT die individuelle letzte Schicht des Kollegen!)
+  let prevDutyDate: string | null = prevDepartmentDate ?? null;
+  if (!prevDutyDate && department !== undefined) {
+    prevDutyDate = findPrevDepartmentDutyDate({
+      date,
+      department,
+      shiftPattern,
+      deptPatternSeqs,
+      maxLookbackDays,
+    });
+  }
+  if (!prevDutyDate) {
+    // Fallback ohne übergebenes Schichtmuster: letzter Tag < date, an dem *irgendein* Kollege 'V' hat
+    const personKeys = new Set<string>([
+      ...Object.keys(roster || {}),
+      ...Object.keys(localRoster || {}),
+    ]);
+    for (let offset = 1; offset <= maxLookbackDays; offset++) {
+      const candidateDate = addDaysIso(date, -offset);
+      let anyOnDuty = false;
+      for (const pk of personKeys) {
+        if (getCell(roster, localRoster, pk, candidateDate).value === 'V') {
+          anyOnDuty = true;
+          break;
+        }
+      }
+      if (anyOnDuty) {
+        prevDutyDate = candidateDate;
+        break;
+      }
     }
   }
 
-  if (!prevDutyDate || !prevDutyType) return null;
+  if (!prevDutyDate) return null;
+
+  const prevCell = getCell(roster, localRoster, personKey, prevDutyDate);
+  if (prevCell.value !== 'V' || !prevCell.type) return null;
+  const prevDutyType = prevCell.type;
 
   const prevMatch = prevDutyType.match(RTW_SLOT_RE);
   if (!prevMatch) return null;

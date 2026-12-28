@@ -13,7 +13,7 @@ import { ItwAutoAssignDialog } from './ItwAutoAssignDialog';
 import { buildItwMonthAutoAssignments, ItwDayAutoPlan } from '../utils/itwAutoAssign';
 import { WhoIsNextModal } from './WhoIsNextModal';
 import { findReplacementsForSlot, ReplacementFinderResult } from '../utils/replacementFinder';
-import { checkPrevRtwShiftWarning, DEFAULT_PREV_SHIFT_WARNING_RULES, PrevShiftWarningRules } from '../utils/prevShiftWarning';
+import { checkPrevRtwShiftWarning, DEFAULT_PREV_SHIFT_WARNING_RULES, findPrevDepartmentDutyDate, PrevShiftWarningRules } from '../utils/prevShiftWarning';
 
 export function isGuestActiveOnDate(g: any, dateStr: string): boolean {
     if (g.date === dateStr) return true;
@@ -1538,6 +1538,9 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                     localRoster,
                     rules: prevShiftWarningRules,
                     rtwVehicles,
+                    department,
+                    shiftPattern,
+                    deptPatternSeqs,
                 });
                 if (warn && !window.confirm(warn.message)) {
                     return;
@@ -1606,7 +1609,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         } catch (e) {
             setIsUpdating(false);
         }
-    }, [canWrite, isBusy, roster, localRoster, updateTimeout, onRosterChanged, onEntryAssigned, getAssignedValueFor, pushUndoEntry, prevShiftWarningRules, findPersonLabelByValue, rtwVehicles]);
+    }, [canWrite, isBusy, roster, localRoster, updateTimeout, onRosterChanged, onEntryAssigned, getAssignedValueFor, pushUndoEntry, prevShiftWarningRules, findPersonLabelByValue, rtwVehicles, department, shiftPattern, deptPatternSeqs]);
     const clearAssignedForDate = async (slotId: string, date: string) => {
         if (!canWrite || isBusy) return;
         const currentVal = getAssignedValueFor(date, slotId);
@@ -4042,6 +4045,15 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                             const showNacht = dayStatus.shiftMode !== 'tag';
                                                             const gridCols = (showTag && showNacht) ? '60px minmax(0, 1fr) minmax(0, 1fr)' : '60px minmax(0, 1fr)';
 
+                                                            const prevDeptDateForDay = prevShiftWarningRules?.enabled
+                                                                ? findPrevDepartmentDutyDate({
+                                                                    date: d.date,
+                                                                    department,
+                                                                    shiftPattern,
+                                                                    deptPatternSeqs,
+                                                                })
+                                                                : null;
+
                                                             const mapRtwPersonOption = (p: { id: number; name: string }, slotId: string) => {
                                                                 if (!prevShiftWarningRules?.enabled) {
                                                                     return { value: `p:${p.id}`, label: `${p.name}`, title: undefined as string | undefined, isPrevShiftWarn: false };
@@ -4055,6 +4067,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                     localRoster,
                                                                     rules: prevShiftWarningRules,
                                                                     rtwVehicles,
+                                                                    prevDepartmentDate: prevDeptDateForDay,
                                                                 });
                                                                 if (!warn) {
                                                                     return { value: `p:${p.id}`, label: `${p.name}`, title: undefined as string | undefined, isPrevShiftWarn: false };

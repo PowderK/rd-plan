@@ -85,4 +85,39 @@ describe('Vorschicht-Warnung (RTW)', () => {
       rules: allOn,
     })).toBeNull();
   });
+
+  it('prüft nur die reale Vorschicht der Abteilung (nicht ältere individuelle Schichten)', () => {
+    const roster = {
+      // Kreg war am 29.11 auf RTW Nacht, am 05.12 jedoch frei
+      p_kreg: {
+        '2026-11-29': { value: 'V', type: 'rtw1_nacht_1' },
+        '2026-12-07': { value: 'V', type: 'text' },
+      },
+      // Anderer Kollege hatte am 05.12 realen Abteilungsdienst
+      p_other: {
+        '2026-12-05': { value: 'V', type: 'rtw1_nacht_1' },
+      },
+    };
+
+    // Per expliziter realer Vorschicht (05.12)
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_kreg', personLabel: 'Kreg', date: '2026-12-07',
+      targetSlotId: 'rtw1_tag_1', roster, rules: allOn,
+      prevDepartmentDate: '2026-12-05',
+    })).toBeNull();
+
+    // Per Fallback (anderer Kollege am 05.12 im Dienst)
+    expect(checkPrevRtwShiftWarning({
+      personKey: 'p_kreg', personLabel: 'Kreg', date: '2026-12-07',
+      targetSlotId: 'rtw1_tag_1', roster, rules: allOn,
+    })).toBeNull();
+
+    // Für den tatsächlich am 05.12 eingeteilten Kollegen wird weiterhin gewarnt
+    const match = checkPrevRtwShiftWarning({
+      personKey: 'p_other', personLabel: 'Other', date: '2026-12-07',
+      targetSlotId: 'rtw1_tag_1', roster, rules: allOn,
+      prevDepartmentDate: '2026-12-05',
+    });
+    expect(match?.prevDate).toBe('2026-12-05');
+  });
 });
