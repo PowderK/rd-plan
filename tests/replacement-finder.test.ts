@@ -74,4 +74,64 @@ describe('"Wer ist dran?" Nachrücker-Scoring (replacementFinder)', () => {
     expect(result.candidates[0].personId).toBe(2);
     expect(result.candidates[0].totalScore).toBeGreaterThan(result.candidates[1].totalScore);
   });
+
+  it('schließt Ü50, LPAL und Auto-Ü50 aus dem Nachrücker-Pool aus', () => {
+    const result = findReplacementsForSlot({
+      slotId: 'rtw1_tag_1',
+      date: '2027-01-15',
+      vehicleName: 'RTW 1',
+      targetYear: 2027,
+      autoUe50Enabled: true,
+      personnel: [
+        { id: 1, name: 'Regulär', vorname: 'A', fahrzeugfuehrer: 1 },
+        { id: 2, name: 'Ue50Flag', vorname: 'B', fahrzeugfuehrer: 1, ue50: 1 },
+        { id: 3, name: 'Ue50Monat', vorname: 'C', fahrzeugfuehrer: 1, ue50Monthly: Array(12).fill(true) },
+        { id: 4, name: 'Lpal', vorname: 'D', fahrzeugfuehrer: 1, lpal: 1 },
+        { id: 5, name: 'AutoUe50', vorname: 'E', fahrzeugfuehrer: 1, birthDate: '1970-05-01' },
+      ],
+      roster: {
+        p_1: { '2027-01-15': { value: 'V', type: 'text' } },
+        p_2: { '2027-01-15': { value: 'V', type: 'text' } },
+        p_3: { '2027-01-15': { value: 'V', type: 'text' } },
+        p_4: { '2027-01-15': { value: 'V', type: 'text' } },
+        p_5: { '2027-01-15': { value: 'V', type: 'text' } },
+      },
+      localRoster: {},
+      holidays: new Set<string>(),
+    });
+
+    expect(result.candidates.map((c) => c.personId)).toEqual([1]);
+    expect(result.excluded.map((e) => e.personId)).toEqual([2, 3, 4, 5]);
+  });
+
+  it('sortiert Kollegen mit Wunsch in der regulären Score-Reihenfolge und behält die Kennzeichnung', () => {
+    const result = findReplacementsForSlot({
+      slotId: 'rtw1_tag_1',
+      date: '2027-01-15',
+      vehicleName: 'RTW 1',
+      targetYear: 2027,
+      personnel: [
+        { id: 1, name: 'OhneWunsch', vorname: 'Max', fahrzeugfuehrer: 1 },
+        { id: 2, name: 'MitWunsch', vorname: 'Anna', fahrzeugfuehrer: 1 },
+      ],
+      roster: {
+        p_1: { '2027-01-15': { value: 'V', type: 'text' } },
+        p_2: { '2027-01-15': { value: 'V', type: 'text' } },
+      },
+      localRoster: {},
+      holidays: new Set<string>(),
+      personalBalances: {
+        1: { soll: 5, ist: 6, deficit: -1 },
+        2: { soll: 5, ist: 1, deficit: 4 },
+      },
+      dayRestrictions: {
+        2: { noTag: true },
+      },
+    });
+
+    expect(result.candidates.length).toBe(2);
+    expect(result.candidates[0].personId).toBe(2);
+    expect(result.candidates[0].hasShiftWish).toBe(true);
+    expect(result.candidates[0].totalScore).toBeGreaterThan(result.candidates[1].totalScore);
+  });
 });
