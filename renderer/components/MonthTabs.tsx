@@ -4031,6 +4031,80 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                             <div>
                                                 <div className={styles.container}>
                                                     {(() => {
+                                                        const formatSameDaySlotLabel = (slotType: string): string => {
+                                                            const rtwMatch = slotType.match(/^rtw(\d+)_(tag|nacht)_(\d+)$/);
+                                                            if (rtwMatch) {
+                                                                const idx = Math.max(0, Number(rtwMatch[1]) - 1);
+                                                                const vehName = rtwVehicles?.[idx]?.name?.trim() || `RTW ${rtwMatch[1]}`;
+                                                                return `${vehName} (${rtwMatch[2] === 'tag' ? 'Tag' : 'Nacht'})`;
+                                                            }
+                                                            const nefMatch = slotType.match(/^nef(\d+)?_(assist|azubi)$/);
+                                                            if (nefMatch) {
+                                                                const idx = nefMatch[1] ? Math.max(0, Number(nefMatch[1]) - 1) : 0;
+                                                                const vehName = nefVehicles?.[idx]?.name?.trim() || `NEF ${idx + 1}`;
+                                                                return vehName;
+                                                            }
+                                                            if (/^itw_row_/.test(slotType)) return 'ITW';
+                                                            return slotType;
+                                                        };
+
+                                                        const dayAssignmentsMap = new Map<string, Array<{ slotId: string; label: string }>>();
+                                                        {
+                                                            const mergedKeys = new Set<string>([
+                                                                ...Object.keys(localRoster || {}),
+                                                                ...Object.keys(roster || {}),
+                                                            ]);
+                                                            for (const key of mergedKeys) {
+                                                                const entry = ((localRoster as any)?.[key]?.[d.date]) || ((roster as any)?.[key]?.[d.date]);
+                                                                const slotType = String(entry?.type || '').trim();
+                                                                if (!slotType || slotType === 'text') continue;
+                                                                const optVal = key.startsWith('p_') ? `p:${key.slice(2)}`
+                                                                    : key.startsWith('a_') ? `a:${key.slice(2)}`
+                                                                    : key.startsWith('g_') ? `g:${key.slice(2)}`
+                                                                    : key.startsWith('d_') ? `d:${key.slice(2)}`
+                                                                    : `p:${key}`;
+                                                                const list = dayAssignmentsMap.get(optVal) || [];
+                                                                list.push({ slotId: slotType, label: formatSameDaySlotLabel(slotType) });
+                                                                dayAssignmentsMap.set(optVal, list);
+                                                            }
+                                                        }
+
+                                                        const renderSlotOptionList = (
+                                                            slotId: string,
+                                                            opts: Array<{ value: string; label: string; title?: string; isPrevShiftWarn?: boolean }>
+                                                        ) => opts.map(o => {
+                                                            const assigned = dayAssignmentsMap.get(o.value) || [];
+                                                            const otherSlots = assigned.filter(s =>
+                                                                s.slotId !== slotId &&
+                                                                !(slotId === 'nef1_assist' && s.slotId === 'nef_assist') &&
+                                                                !(slotId === 'nef1_azubi' && s.slotId === 'nef_azubi')
+                                                            );
+                                                            const isAssignedElsewhere = otherSlots.length > 0;
+                                                            const prefix = `${isAssignedElsewhere ? '✓ ' : ''}${o.isPrevShiftWarn ? '⚠ ' : ''}`;
+                                                            const tooltipParts: string[] = [];
+                                                            if (isAssignedElsewhere) {
+                                                                tooltipParts.push(`Bereits eingeteilt auf: ${otherSlots.map(s => s.label).join(', ')}`);
+                                                            }
+                                                            if (o.title) {
+                                                                tooltipParts.push(o.title);
+                                                            }
+                                                            const style = o.isPrevShiftWarn
+                                                                ? { color: '#b45309', fontWeight: 600 }
+                                                                : isAssignedElsewhere
+                                                                    ? { color: '#64748b' }
+                                                                    : undefined;
+                                                            return (
+                                                                <option
+                                                                    key={o.value}
+                                                                    value={o.value}
+                                                                    title={tooltipParts.length ? tooltipParts.join('\n') : undefined}
+                                                                    style={style}
+                                                                >
+                                                                    {prefix}{o.label}
+                                                                </option>
+                                                            );
+                                                        });
+
                                                         const renderRtwCard = (v: typeof rtwVehicles[0], rIdx: number) => {
                                                             const isReserve = v.category === 'reserve';
                                                             const dayStatus = isVehicleActiveOnDate(
@@ -4075,23 +4149,11 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                 const tooltip = warn.message.replace(/\n\nTrotzdem einteilen\?$/, '');
                                                                 return {
                                                                     value: `p:${p.id}`,
-                                                                    label: `⚠ ${p.name}`,
+                                                                    label: `${p.name}`,
                                                                     title: tooltip,
                                                                     isPrevShiftWarn: true,
                                                                 };
                                                             };
-
-                                                            const renderRtwOptionList = (opts: Array<{ value: string; label: string; title?: string; isPrevShiftWarn?: boolean }>) =>
-                                                                opts.map(o => (
-                                                                    <option
-                                                                        key={o.value}
-                                                                        value={o.value}
-                                                                        title={o.title}
-                                                                        style={o.isPrevShiftWarn ? { color: '#b45309', fontWeight: 600 } : undefined}
-                                                                    >
-                                                                        {o.label}
-                                                                    </option>
-                                                                ));
 
                                                             return (
                                                                 <div key={`rtw_${rIdx}`} className={styles.rtwTable} style={{ gridTemplateColumns: gridCols }}>
@@ -4125,7 +4187,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderRtwOptionList(renderOptions)}
+                                                                                {renderSlotOptionList(slotId, renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4152,7 +4214,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderRtwOptionList(renderOptions)}
+                                                                                {renderSlotOptionList(slotId, renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4182,7 +4244,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderRtwOptionList(renderOptions)}
+                                                                                {renderSlotOptionList(slotId, renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4211,7 +4273,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderRtwOptionList(renderOptions)}
+                                                                                {renderSlotOptionList(slotId, renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4232,7 +4294,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                                                {renderSlotOptionList(slotId, renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4252,7 +4314,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => handleAssign(d.date, d.dayOfYear, e.target.value, slotId)}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); clearAssignedForSlot(slotId); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                                                {renderSlotOptionList(slotId, renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4312,7 +4374,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => { const v = e.target.value; if (v === '') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); if (nefIdx === 0) clearAssignedForSlot('nef_assist'); } else { handleAssign(d.date, d.dayOfYear, v, slotId); } }}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); if (nefIdx === 0) clearAssignedForSlot('nef_assist'); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                                                {renderSlotOptionList(slotId, renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
@@ -4343,7 +4405,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                                 onChange={e => handleAssign(d.date, d.dayOfYear, e.target.value, slotId)}
                                                                                 onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLSelectElement).blur(); clearAssignedForSlot(slotId); if (nefIdx === 0) clearAssignedForSlot('nef_azubi'); } }}>
                                                                                 <option value=""></option>
-                                                                                {renderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                                                {renderSlotOptionList(slotId, renderOptions)}
                                                                             </select>
                                                                         );
                                                                     })()}
