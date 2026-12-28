@@ -4069,18 +4069,26 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                             }
                                                         }
 
-                                                        const isPersonFachgruppe = (optValue: string): boolean => {
-                                                            if (!featureTaucher || !optValue || !optValue.startsWith('p:')) return false;
+                                                        const getPersonDropdownFlags = (optValue: string) => {
+                                                            if (!optValue || !optValue.startsWith('p:')) {
+                                                                return { isFachgruppe: false, isUe50: false, isLpal: false };
+                                                            }
                                                             const pid = Number(optValue.slice(2));
-                                                            if (!Number.isFinite(pid)) return false;
+                                                            if (!Number.isFinite(pid)) {
+                                                                return { isFachgruppe: false, isUe50: false, isLpal: false };
+                                                            }
                                                             const pObj = personnel.find(x => x.id === pid) || allPersonnel?.find(x => x.id === pid);
-                                                            return (pObj as any)?.taucherMonthly
-                                                                ? !!(pObj as any).taucherMonthly[currentMonth]
-                                                                : !!taucherMonthlyMap[pid]?.[currentMonth];
+                                                            const isFachgruppe = featureTaucher
+                                                                ? ((pObj as any)?.taucherMonthly ? !!(pObj as any).taucherMonthly[currentMonth] : !!taucherMonthlyMap[pid]?.[currentMonth])
+                                                                : false;
+                                                            const isUe50 = (pObj as any)?.ue50Monthly ? !!(pObj as any).ue50Monthly[currentMonth] : !!ue50MonthlyMap[pid]?.[currentMonth];
+                                                            const isLpal = (pObj as any)?.lpalMonthly ? !!(pObj as any).lpalMonthly[currentMonth] : !!lpalMonthlyMap[pid]?.[currentMonth];
+                                                            return { isFachgruppe, isUe50, isLpal };
                                                         };
 
                                                         const getSlotSelectStyle = (optValue: string, baseStyle?: React.CSSProperties): React.CSSProperties | undefined => {
-                                                            if (!isPersonFachgruppe(optValue)) return baseStyle;
+                                                            const { isFachgruppe } = getPersonDropdownFlags(optValue);
+                                                            if (!isFachgruppe) return baseStyle;
                                                             return { ...(baseStyle || {}), borderRight: '3.5px solid #1976d2' };
                                                         };
 
@@ -4095,11 +4103,17 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                                 !(slotId === 'nef1_azubi' && s.slotId === 'nef_azubi')
                                                             );
                                                             const isAssignedElsewhere = otherSlots.length > 0;
-                                                            const isFachgruppe = isPersonFachgruppe(o.value);
+                                                            const { isFachgruppe, isUe50, isLpal } = getPersonDropdownFlags(o.value);
+                                                            // Vorschicht-Warnung: nur Warndreieck, keine eigene Farbe
                                                             const prefix = `${isAssignedElsewhere ? '✓ ' : ''}${o.isPrevShiftWarn ? '⚠ ' : ''}`;
                                                             const tooltipParts: string[] = [];
                                                             if (isAssignedElsewhere) {
                                                                 tooltipParts.push(`Bereits eingeteilt auf: ${otherSlots.map(s => s.label).join(', ')}`);
+                                                            }
+                                                            if (isLpal) {
+                                                                tooltipParts.push('LPAL');
+                                                            } else if (isUe50) {
+                                                                tooltipParts.push('Ü50');
                                                             }
                                                             if (isFachgruppe) {
                                                                 tooltipParts.push('Fachgruppe');
@@ -4107,13 +4121,24 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
                                                             if (o.title) {
                                                                 tooltipParts.push(o.title);
                                                             }
-                                                            const style: React.CSSProperties | undefined = o.isPrevShiftWarn
-                                                                ? { color: '#b45309', fontWeight: 600, ...(isFachgruppe ? { borderRight: '3.5px solid #1976d2' } : {}) }
-                                                                : isAssignedElsewhere
-                                                                    ? { color: '#64748b', ...(isFachgruppe ? { borderRight: '3.5px solid #1976d2' } : {}) }
+                                                            const color = isLpal
+                                                                ? '#fd7e14'
+                                                                : isUe50
+                                                                    ? '#dc3545'
                                                                     : isFachgruppe
-                                                                        ? { color: '#1976d2', fontWeight: 600, borderRight: '3.5px solid #1976d2' }
-                                                                        : undefined;
+                                                                        ? '#1976d2'
+                                                                        : isAssignedElsewhere
+                                                                            ? '#64748b'
+                                                                            : undefined;
+                                                            const fontWeight = (isLpal || isUe50 || isFachgruppe) ? 600 : undefined;
+                                                            const style: React.CSSProperties | undefined =
+                                                                (color || fontWeight || isFachgruppe)
+                                                                    ? {
+                                                                        ...(color ? { color } : {}),
+                                                                        ...(fontWeight ? { fontWeight } : {}),
+                                                                        ...(isFachgruppe ? { borderRight: '3.5px solid #1976d2' } : {}),
+                                                                    }
+                                                                    : undefined;
                                                             return (
                                                                 <option
                                                                     key={o.value}
