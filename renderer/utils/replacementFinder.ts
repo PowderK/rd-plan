@@ -16,6 +16,8 @@ export interface ReplacementBadge {
     text: string;
 }
 
+import { isTurnedFiftyOnDate } from './personPeriods';
+
 export interface ReplacementWeights {
     shiftBalance: number; // default: 25
     shiftTypeFit: number; // default: 25
@@ -94,10 +96,17 @@ export interface ReplacementFinderOptions {
         id: number;
         name: string;
         vorname?: string;
-        fahrzeugfuehrer?: boolean;
+        fahrzeugfuehrer?: boolean | number;
         fahrzeugfuehrerHLFB?: boolean | number;
+        nef?: boolean | number;
+        ue50?: boolean | number;
+        ue50Monthly?: boolean[];
+        lpal?: boolean | number;
+        lpalMonthly?: boolean[];
+        birthDate?: string | null;
         department?: string;
     }>;
+    autoUe50Enabled?: boolean;
     roster: Record<string, Record<string, { value: string; type: string }>>;
     localRoster?: Record<string, Record<string, { value: string; type: string }>>;
     holidays?: Set<string>;
@@ -249,6 +258,13 @@ export function findReplacementsForSlot(options: ReplacementFinderOptions): Repl
     const targetDateObj = new Date(date + 'T00:00:00Z');
 
     const targetDateDow = targetDateObj.getUTCDay();
+    const targetMonthIdx = Math.max(0, Math.min(11, (parseInt(date.slice(5, 7), 10) || 1) - 1));
+    const isExcludedStatus = (p: ReplacementFinderOptions['personnel'][number]) => {
+        const isUe50 = Boolean(p.ue50) || Boolean(p.ue50Monthly?.[targetMonthIdx]);
+        const isLpal = Boolean(p.lpal) || Boolean(p.lpalMonthly?.[targetMonthIdx]);
+        const isAutoUe50 = Boolean(options.autoUe50Enabled && p.birthDate && isTurnedFiftyOnDate(p.birthDate, date));
+        return { isUe50, isLpal, isAutoUe50 };
+    };
     const isTargetWeekendOrHoliday = (targetDateDow === 0 || targetDateDow === 6 || holidays.has(date));
 
     // Vorab-Erfassung der Metriken aller Personen auf Rettungsfahrzeugen (RTW + NEF gemeinsam)
@@ -331,7 +347,10 @@ export function findReplacementsForSlot(options: ReplacementFinderOptions): Repl
             prevDutyRdHadTag
         };
 
-        deptWeTotals.push(weCount);
+        const st = isExcludedStatus(p);
+        if (!st.isUe50 && !st.isLpal && !st.isAutoUe50) {
+            deptWeTotals.push(weCount);
+        }
     });
 
     const avgDeptWe = deptWeTotals.length > 0 ? (deptWeTotals.reduce((a, b) => a + b, 0) / deptWeTotals.length) : 0;
@@ -349,6 +368,22 @@ export function findReplacementsForSlot(options: ReplacementFinderOptions): Repl
                 personId: p.id,
                 displayName,
                 reason: 'Aktuell eingeteilter Kollege (Ausfall)'
+            });
+            continue;
+        }
+
+        // Muss-Filter 0: Ü50, LPAL und automatische Ü50-Regel nehmen nicht regulär teil
+        const statusFlags = isExcludedStatus(p);
+        if (statusFlags.isUe50 || statusFlags.isLpal || statusFlags.isAutoUe50) {
+            const reason = statusFlags.isLpal
+                ? 'LPAL: nimmt nicht am regulären RTW-/NEF-Ausfallpool teil'
+                : statusFlags.isUe50
+                    ? 'Ü50-Status: nimmt nicht am regulären RTW-/NEF-Ausfallpool teil'
+                    : 'Automatische Ü50-Regel (ab 50. Geburtstag): nimmt nicht am regulären RTW-/NEF-Ausfallpool teil';
+            excluded.push({
+                personId: p.id,
+                displayName,
+                reason
             });
             continue;
         }
@@ -705,16 +740,9 @@ export function findReplacementsForSlot(options: ReplacementFinderOptions): Repl
         });
     }
 
-    // Sortierung: Kandidaten ohne Schichtwunsch zuerst (nach Gesamt-Score absteigend).
-    // Kandidaten mit Schichtwunsch werden ganz unten gelistet (nach Gesamt-Score absteigend).
-    candidates.sort((a, b) => {
-        const aWish = a.hasShiftWish ? 1 : 0;
-        const bWish = b.hasShiftWish ? 1 : 0;
-        if (aWish !== bWish) {
-            return aWish - bWish; // 0 (ohne Wunsch) vor 1 (mit Wunsch)
-        }
-        return b.totalScore - a.totalScore;
-    });
+    // Sortierung: regulär nach Gesamt-Score absteigend.
+    // Kollegen mit Schichtwunsch bleiben in der normalen Reihenfolge (Kennzeichnung bleibt im Badge erhalten).
+    candidates.sort((a, b) => b.totalScore - a.totalScore);
 
     return {
         slotId,

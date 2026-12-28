@@ -2798,12 +2798,19 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
             console.warn('[MonthTabs] Tages-Einschränkungen konnten nicht geladen werden:', e);
         }
 
+        const enrichedActivePersonnel = activePersonnel.map(p => ({
+            ...p,
+            ue50Monthly: ue50MonthlyMap[p.id] || (p as any).ue50Monthly,
+            lpalMonthly: lpalMonthlyMap[p.id] || (p as any).lpalMonthly,
+        }));
+
         const result = findReplacementsForSlot({
             slotId,
             date: dateStr,
             vehicleName,
             targetYear: year,
-            personnel: activePersonnel,
+            personnel: enrichedActivePersonnel,
+            autoUe50Enabled: featureAutoUe50,
             roster,
             localRoster,
             holidays,
@@ -2818,7 +2825,7 @@ const MonthTabs: React.FC<MonthTabsProps> = ({ currentMonth, onMonthChange, onYe
         setWhoIsNextResult(result);
         setWhoIsNextDayOfYear(dayOfYear);
         setWhoIsNextCurrentName(currentName);
-    }, [year, allPersonnel, personnel, roster, localRoster, holidays, findPersonLabelByValue, whoIsNextConfig, sharedTargets]);
+    }, [year, allPersonnel, personnel, roster, localRoster, holidays, findPersonLabelByValue, whoIsNextConfig, sharedTargets, featureAutoUe50, ue50MonthlyMap, lpalMonthlyMap]);
 
     // "Wer ist dran?" – Bestätigt die Zuweisung des gewählten Nachrückers
     const handleConfirmWhoIsNext = useCallback(async (personId: number) => {
